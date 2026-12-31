@@ -46,6 +46,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwayland-dev wayland-protocols libxkbcommon-dev libx11-dev libxi-dev libxext-dev \
             libegl-dev libgl-dev libdbus-1-dev libasound2-dev
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: |
           rustup update stable --no-self-update && rustup default stable
           sh empacotar/sherpa.sh linux-x64 "$RUNNER_TEMP/sherpa"
@@ -95,6 +97,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: |
           rustup update stable --no-self-update && rustup default stable
           sh empacotar/sherpa.sh win-x64 sherpa
@@ -133,6 +137,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.voz }}
+          cache-on-failure: true
       - run: |
           rustup update stable --no-self-update && rustup default stable
           sh empacotar/sherpa.sh ${{ matrix.voz }} sherpa

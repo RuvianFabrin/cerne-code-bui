@@ -329,3 +329,18 @@
      if (!RegisterClassExW(&wc)) {
        return NULL;
      }
+--- a/build.rs
++++ b/build.rs
+@@ -58,6 +58,12 @@
+         config.define(option, if on { "ON" } else { "OFF" });
+     }
+     println!("cargo:rerun-if-changed={}", root.join("features.json").display());
++    // CERNE: with `+crt-static`, the same static C runtime as the rest of the program (CMake's default is the DLL one)
++    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
++        && std::env::var("CARGO_CFG_TARGET_FEATURE").is_ok_and(|f| f.split(',').any(|f| f == "crt-static"))
++    {
++        config.define("CMAKE_MSVC_RUNTIME_LIBRARY", "MultiThreaded");
++    }
+     // Android: the NDK's toolchain file (CMAKE_TOOLCHAIN_FILE in the environment, see
+     // platform/android/build.py) takes its ABI from CMake variables, not from the target triple
+     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
