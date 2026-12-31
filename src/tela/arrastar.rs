@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::lingua::t;
 
 #[cfg(target_os = "linux")]
 mod sistema {
@@ -70,13 +71,13 @@ impl Tela {
         self.soltar_aqui = matches!(a, Arrasto::Entrou);
         let Arrasto::Soltou(uris) = a else { return };
         if self.sessoes.is_empty() {
-            return self.aviso = "Crie uma sessão antes de anexar.".into();
+            return self.aviso = t!("Crie uma sessão antes de anexar.").into();
         }
         let (pastas, arquivos): (Vec<_>, Vec<_>) = caminhos(&uris).into_iter().partition(|c| c.is_dir());
         self.aviso = if !pastas.is_empty() {
-            "Pasta não vira anexo: para o agente usá-la, adicione em Pastas.".into()
+            t!("Pasta não vira anexo: para o agente usá-la, adicione em Pastas.").into()
         } else if arquivos.is_empty() {
-            "Não consegui receber o que foi solto: arraste arquivos deste computador.".into()
+            t!("Não consegui receber o que foi solto: arraste arquivos deste computador.").into()
         } else {
             String::new()
         };
@@ -88,7 +89,7 @@ impl Tela {
         self.soltar_aqui.then(|| {
             div().id("soltar-aqui").absolute().top(px(0.0)).left(px(0.0)).size_full().flex().style("z-index: 20; pointer-events: none; padding: 12px; background-color: rgba(0, 0, 0, 0.35)").child(
                 div().size_full().flex().items_center().justify_center().style("border: 2px dashed var(--acento); border-radius: 14px").child(
-                    div().style("background-color: var(--fundo); color: var(--texto); border: 1px solid var(--botao-borda); border-radius: 10px; padding: 10px 18px; font-size: 16px; font-weight: 600").child("Solte para anexar"),
+                    div().style("background-color: var(--fundo); color: var(--texto); border: 1px solid var(--botao-borda); border-radius: 10px; padding: 10px 18px; font-size: 16px; font-weight: 600").child(t!("Solte para anexar")),
                 ),
             )
         })

@@ -34,6 +34,7 @@ use crate::models::{ChatMessage, DEFAULT_CONTEXT_LENGTH, ExecutionMode, FolderEn
 use crate::provedor::busca;
 use crate::provedor::conexoes::Conexao;
 use crate::provedor::{self, Pedaco};
+use crate::lingua::{t, tf};
 
 pub use segundo_plano::{Concluido, Trabalhos};
 
@@ -142,10 +143,10 @@ struct Alvo {
 
 impl Alvo {
     fn abrir(banco: &Banco, sessao: &Sessao) -> Result<Self> {
-        let mut conexao = banco.conexoes()?.into_iter().find(|c| c.id == sessao.config.conexao()).context("escolha um modelo para esta sessão")?;
+        let mut conexao = banco.conexoes()?.into_iter().find(|c| c.id == sessao.config.conexao()).context(t!("escolha um modelo para esta sessão"))?;
         let modelo = sessao.modelo.clone();
         if modelo.is_empty() {
-            bail!("escolha um modelo para esta sessão");
+            bail!(t!("escolha um modelo para esta sessão"));
         }
         conexao.visao = banco.ve_imagens(&conexao, &modelo)?;
         let janela = sessao.config.context_length.or(conexao.contexto).or_else(|| provedor::known_context_length(&modelo)).unwrap_or(DEFAULT_CONTEXT_LENGTH);
@@ -293,10 +294,10 @@ async fn laco(amb: &Ambiente, id: &str, avisar: &Avisar, parcial: &Mutex<String>
         avisar_que_a_pesquisa_pode_ter_voltado(&mut envio);
         let estimativa = context::estimate_messages_tokens(&envio, &specs, modelo);
         if estimativa > janela {
-            bail!("a mensagem não cabe na janela do modelo (cerca de {estimativa} de {janela} tokens). Aumente o contexto em Configurações, aba Conexões, ou comece uma sessão nova");
+            bail!(tf!("a mensagem não cabe na janela do modelo (cerca de {estimativa} de {janela} tokens). Aumente o contexto em Configurações, aba Conexões, ou comece uma sessão nova"));
         }
         avisar(Evento::Uso { usados: estimativa, janela });
-        avisar(Evento::Estado("Aguardando o modelo…".into()));
+        avisar(Evento::Estado(t!("Aguardando o modelo…").into()));
 
         let ultimo = Mutex::new(None::<Instant>);
         let raciocinio = Mutex::new(String::new());
@@ -307,7 +308,7 @@ async fn laco(amb: &Ambiente, id: &str, avisar: &Avisar, parcial: &Mutex<String>
                 let mut u = ultimo.lock().unwrap();
                 if u.is_none_or(|u| u.elapsed() > Duration::from_millis(250)) {
                     *u = Some(Instant::now());
-                    avisar(Evento::Estado("Pensando…".into()));
+                    avisar(Evento::Estado(t!("Pensando…").into()));
                     avisar(Evento::Pensando(cauda(&texto)));
                 }
             }
@@ -318,7 +319,7 @@ async fn laco(amb: &Ambiente, id: &str, avisar: &Avisar, parcial: &Mutex<String>
                 let mut u = ultimo.lock().unwrap();
                 if u.is_none_or(|u| u.elapsed() > Duration::from_millis(60)) {
                     *u = Some(Instant::now());
-                    avisar(Evento::Estado("Respondendo…".into()));
+                    avisar(Evento::Estado(t!("Respondendo…").into()));
                     avisar(Evento::Parcial(texto.clone()));
                 }
             }
@@ -362,7 +363,7 @@ async fn laco(amb: &Ambiente, id: &str, avisar: &Avisar, parcial: &Mutex<String>
             }
         }
         if travou(&chamadas) {
-            bail!("o modelo repetiu a mesma chamada de ferramenta {DOOM_LOOP_THRESHOLD} vezes seguidas; o turno foi interrompido");
+            bail!(tf!("o modelo repetiu a mesma chamada de ferramenta {DOOM_LOOP_THRESHOLD} vezes seguidas; o turno foi interrompido"));
         }
     }
 }
@@ -447,7 +448,7 @@ async fn executar(amb: &Ambiente, sessao: &Sessao, specs: &[ToolSpec], mcp: &mcp
             bail!("Ação negada pelo usuário.");
         }
     }
-    avisar(Evento::Estado("Executando ferramenta…".into()));
+    avisar(Evento::Estado(t!("Executando ferramenta…").into()));
     if let Some(r) = mcp.chamar(nome, &args).await {
         return r;
     }

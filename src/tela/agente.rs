@@ -10,6 +10,7 @@ use crate::db::Linha;
 use crate::markdown::MONO;
 use crate::models::{ChatMessage, ExecutionMode};
 use crate::passo::{contar, desenhar_diff};
+use crate::lingua::{t, tf};
 use std::time::Instant;
 use tokio::sync::{Notify, oneshot};
 
@@ -54,7 +55,7 @@ impl Tela {
                 self.rascunho.clear();
                 self.responder(texto, cx);
             } else {
-                self.aviso = "Espere o turno terminar ou clique em Parar.".into();
+                self.aviso = t!("Espere o turno terminar ou clique em Parar.").into();
                 cx.notify();
             }
             return;
@@ -97,7 +98,7 @@ impl Tela {
                 self.iniciar(id, cx);
                 self.aviso = aviso;
             }
-            Err(e) => self.aviso = format!("Não consegui gravar: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui gravar: {e:#}"),
         }
         cx.notify();
     }
@@ -110,7 +111,7 @@ impl Tela {
     fn iniciar(&mut self, id: String, cx: &mut Context<Self>) {
         self.aviso.clear();
         let parar = Arc::new(Notify::new());
-        self.turnos.insert(id.clone(), Turno::novo(parar.clone(), "Preparando…"));
+        self.turnos.insert(id.clone(), Turno::novo(parar.clone(), t!("Preparando…")));
         let avisar = self.avisar(&id, cx);
         let falado = self.voz_no_turno(&id);
         let amb = self.amb.clone();
@@ -135,7 +136,7 @@ impl Tela {
         if let Some(t) = self.turno_atual() {
             t.parado = true;
             t.pedido = None;
-            t.estado = "Parando…".into();
+            t.estado = t!("Parando…").into();
             t.parar.notify_one();
         }
         cx.notify();
@@ -158,7 +159,7 @@ impl Tela {
         match (evento, turno) {
             (Evento::Estado(e), Some(t)) if !t.parado => {
                 // "Executando ferramenta…" repetido é outra ferramenta
-                if t.estado != e || e.contains("ferramenta") {
+                if t.estado != e || e == t!("Executando ferramenta…") {
                     t.desde = Instant::now();
                 }
                 t.estado = e;
@@ -194,29 +195,29 @@ impl Tela {
                 self.aviso = onde + &texto;
             }
             (Evento::Permissao { ferramenta, args, edicao, resposta }, Some(t)) if !t.parado => {
-                t.estado = "Esperando sua permissão".into();
+                t.estado = t!("Esperando sua permissão").into();
                 t.pedido = Some(Pedido::Permissao { ferramenta, args, edicao, resposta });
             }
             (Evento::Pergunta { texto, opcoes, resposta }, Some(t)) if !t.parado => {
-                t.estado = "Esperando sua resposta".into();
+                t.estado = t!("Esperando sua resposta").into();
                 t.pedido = Some(Pedido::Pergunta { texto, opcoes, resposta });
             }
             (Evento::Uso { usados, janela }, _) => drop(self.uso.insert(id.into(), (usados, janela))),
-            (Evento::Compactou(0), _) if aberta => self.aviso = "Ainda não há o que compactar.".into(),
+            (Evento::Compactou(0), _) if aberta => self.aviso = t!("Ainda não há o que compactar.").into(),
             (Evento::Compactou(n), _) => {
                 self.uso.remove(id);
                 if aberta {
-                    self.aviso = format!("Contexto compactado: {n} mensagens viraram um resumo para o modelo.");
+                    self.aviso = tf!("Contexto compactado: {n} mensagens viraram um resumo para o modelo.");
                 }
             }
-            (Evento::ResumoFalhou(e), _) if aberta => self.aviso = format!("Não consegui atualizar o resumo da conversa: {e}"),
+            (Evento::ResumoFalhou(e), _) if aberta => self.aviso = tf!("Não consegui atualizar o resumo da conversa: {e}"),
             (Evento::Fim(erro), _) => {
                 let parado = self.turnos.remove(id).is_some_and(|t| t.parado);
                 if aberta {
                     self.cresceu();
                 }
                 if let Some(e) = &erro {
-                    self.aviso = format!("O turno parou: {e}");
+                    self.aviso = tf!("O turno parou: {e}");
                 }
                 let notas = self.notas.remove(id).unwrap_or_default();
                 if !notas.is_empty() {
@@ -303,11 +304,11 @@ impl Tela {
         let retomar = retomar && *vezes < MAX_CONTINUACOES;
         if retomar {
             *vezes += 1;
-            novas.push(ChatMessage { display_content: Some("*Continuação automática: o comando em segundo plano terminou.*".into()), ..mensagem("user", CONTINUAR) });
+            novas.push(ChatMessage { display_content: Some(t!("*Continuação automática: o comando em segundo plano terminou.*").into()), ..mensagem("user", CONTINUAR) });
         }
         for m in &novas {
             if let Err(e) = self.banco.acrescentar(id, m) {
-                self.aviso = format!("Não consegui gravar: {e:#}");
+                self.aviso = tf!("Não consegui gravar: {e:#}");
                 return;
             }
             self.entrou(id);
@@ -341,7 +342,7 @@ impl Tela {
         self.aviso.clear();
         match self.banco.mudar_modo(&s.id, modo.clone()) {
             Ok(()) => s.config.execution_mode = modo,
-            Err(e) => self.aviso = format!("Não consegui mudar o modo: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui mudar o modo: {e:#}"),
         }
         cx.notify();
     }
@@ -354,25 +355,25 @@ impl Tela {
             Pedido::Permissao { edicao: Some((caminho, diff)), .. } => {
                 let (mais, menos) = contar(diff);
                 cartao
-                    .child(div().style("margin-bottom: 8px").child("O agente quer gravar esta edição:"))
+                    .child(div().style("margin-bottom: 8px").child(t!("O agente quer gravar esta edição:")))
                     .child(cabecalho_da_edicao(caminho, false, mais, menos))
                     .child(div().id("diff-do-pedido").my_2().max_h(px(300.0)).overflow_y_scroll().style("scrollbar-width: thin").child(desenhar_diff(sem_cabecalho(diff))))
                     .child(
                         div().flex().gap_2()
-                            .child(botao().id("permitir").style("border-color: var(--acento)").child("Aceitar").on_click(cx.listener(|t, _, _, cx| t.permitir(true, cx))))
-                            .child(botao().id("negar").child("Rejeitar").on_click(cx.listener(|t, _, _, cx| t.permitir(false, cx)))),
+                            .child(botao().id("permitir").style("border-color: var(--acento)").child(t!("Aceitar")).on_click(cx.listener(|t, _, _, cx| t.permitir(true, cx))))
+                            .child(botao().id("negar").child(t!("Rejeitar")).on_click(cx.listener(|t, _, _, cx| t.permitir(false, cx)))),
                     )
             }
             Pedido::Permissao { ferramenta, args, .. } => cartao
-                .child(div().child("O agente quer usar ").child(strong().child(ferramenta.clone())))
+                .child(div().child(t!("O agente quer usar ")).child(strong().child(ferramenta.clone())))
                 .child(
                     div().id("args").my_2().max_h(px(180.0)).overflow_y_scroll().style(MONO).style("font-size: 14px")
                         .style("scrollbar-width: thin; background-color: var(--codigo); border: 1px solid var(--borda); padding: 6px 8px; border-radius: 6px").child(args.clone()),
                 )
                 .child(
                     div().flex().gap_2()
-                        .child(botao().id("permitir").child("Permitir").on_click(cx.listener(|t, _, _, cx| t.permitir(true, cx))))
-                        .child(botao().id("negar").child("Negar").on_click(cx.listener(|t, _, _, cx| t.permitir(false, cx)))),
+                        .child(botao().id("permitir").child(t!("Permitir")).on_click(cx.listener(|t, _, _, cx| t.permitir(true, cx))))
+                        .child(botao().id("negar").child(t!("Negar")).on_click(cx.listener(|t, _, _, cx| t.permitir(false, cx)))),
                 ),
             Pedido::Pergunta { texto, opcoes, .. } => {
                 let mut botoes = div().flex().flex_wrap().gap_2().mt_2();
@@ -381,7 +382,7 @@ impl Tela {
                     botoes = botoes.child(botao().id(format!("opcao{i}")).child(o.clone()).on_click(cx.listener(move |t, _, _, cx| t.responder(valor.clone(), cx))));
                 }
                 cartao.child(div().style("white-space: pre-wrap; overflow-wrap: anywhere").child(texto.clone())).child(botoes)
-                    .child(div().mt_1().style("color: var(--suave); font-size: 12px").child("Ou escreva a resposta abaixo e envie."))
+                    .child(div().mt_1().style("color: var(--suave); font-size: 12px").child(t!("Ou escreva a resposta abaixo e envie.")))
             }
         })
     }

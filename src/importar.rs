@@ -8,6 +8,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 use crate::db::Banco;
+use crate::lingua::{t, tf};
 
 #[derive(Deserialize)]
 struct Mensagem {
@@ -50,7 +51,7 @@ struct Excluida;
 
 impl std::fmt::Display for Excluida {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("excluída neste app")
+        f.write_str(t!("excluída neste app"))
     }
 }
 
@@ -79,7 +80,7 @@ pub fn importar(banco: &mut Banco, origem: &Path) -> Result<Resumo> {
     let mut resumo = Resumo::default();
     // antes das sessões, que apontam para elas
     if let Err(e) = grupos(banco, &origem.with_file_name("folders.json")) {
-        resumo.falhas.push(format!("pastas da lista: {e:#}"));
+        resumo.falhas.push(tf!("pastas da lista: {e:#}"));
     }
     let pastas = std::fs::read_dir(origem).with_context(|| format!("lendo {}", origem.display()))?;
     for pasta in pastas {
@@ -203,7 +204,7 @@ fn json(extra: &Map<String, Value>) -> Result<Option<String>> {
 
 fn ler<T: DeserializeOwned>(arquivo: &Path) -> Result<T> {
     let bytes = std::fs::read(arquivo).with_context(|| format!("lendo {}", arquivo.display()))?;
-    serde_json::from_slice(&bytes).with_context(|| format!("JSON inválido em {}", arquivo.display()))
+    serde_json::from_slice(&bytes).with_context(|| tf!("JSON inválido em {}", arquivo.display()))
 }
 
 fn ler_ou_vazio<T: DeserializeOwned>(arquivo: &Path) -> Result<Vec<T>> {

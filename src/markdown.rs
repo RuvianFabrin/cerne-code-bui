@@ -2,6 +2,7 @@
 
 use blenderui::prelude::*;
 use crate::colorir::{self, Cor};
+use crate::lingua::t;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,7 +205,7 @@ fn no(n: &No, topo: f32) -> AnyElement {
             let copiado = COPIADO.with_borrow(|c| c == codigo);
             let texto = codigo.clone();
             let copiar = div().cursor_pointer().attr("role", "button").style("font-weight: 600; user-select: none").style(if copiado { "color: var(--verde)" } else { "color: var(--suave)" })
-                .child(if copiado { "Copiado" } else { "Copiar" })
+                .child(if copiado { t!("Copiado") } else { t!("Copiar") })
                 .on_click(move |_, w, _| {
                     w.write_clipboard(&texto);
                     COPIADO.set(texto.clone());

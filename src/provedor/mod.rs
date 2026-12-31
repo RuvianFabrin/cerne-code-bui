@@ -12,6 +12,7 @@ use futures_util::StreamExt;
 use serde_json::json;
 
 use crate::models::{ChatMessage, ProviderKind, ReasoningEffort, ToolCall, ToolCallFunction, ToolSpec};
+use crate::lingua::{t, tf};
 
 /// Para onde mandar o pedido.
 #[derive(Clone, Debug)]
@@ -46,7 +47,7 @@ pub async fn listar_modelos(cfg: &Destino, api_key: Option<String>) -> Result<Ve
     }
     let resp = req.send().await?;
     if !resp.status().is_success() {
-        return Err(anyhow!("o servidor respondeu {}", resp.status()));
+        return Err(anyhow!(tf!("o servidor respondeu {}", resp.status())));
     }
     Ok(ler_modelos(&resp.json().await?))
 }
@@ -106,7 +107,7 @@ pub async fn ve_imagens(cfg: &Destino, api_key: Option<String>, model: &str) -> 
     if ["image", "vision", "multimodal", "mmproj"].iter().any(|p| baixo.contains(p)) {
         return Ok(false);
     }
-    Err(anyhow!("o servidor respondeu {status}"))
+    Err(anyhow!(tf!("o servidor respondeu {status}")))
 }
 
 /// `{"models": [...]}` do Ollama, `{"data": [...]}` da OpenAI ou a lista direto na raiz (Together AI).
@@ -148,9 +149,9 @@ const IDLE_TIMEOUT_SECS: u64 = 900;
 
 fn idle_timeout_error(model: &str) -> anyhow::Error {
     anyhow!(
-        "O servidor do modelo ficou {} minutos sem responder (modelo {model}). Ele pode ter caído: confira se o servidor está no ar e mande de novo.",
+        tf!("O servidor do modelo ficou {} minutos sem responder (modelo {model}). Ele pode ter caído: confira se o servidor está no ar e mande de novo.",
         IDLE_TIMEOUT_SECS / 60
-    )
+    ))
 }
 
 /// `Some(motivo)` quando o stream acabou sem o servidor avisar que terminou (`finish_reason`
@@ -166,10 +167,10 @@ fn stream_cut_short(finished: bool, content: &str, tool_calls: &[(String, String
         !args.trim().is_empty() && serde_json::from_str::<serde_json::Value>(args).is_err()
     });
     if args_cortados {
-        return Some("no meio de uma chamada de ferramenta");
+        return Some(t!("no meio de uma chamada de ferramenta"));
     }
     if content.is_empty() && tool_calls.is_empty() {
-        return Some("sem mandar nada");
+        return Some(t!("sem mandar nada"));
     }
     None
 }
@@ -180,8 +181,8 @@ async fn response_error_body(resp: reqwest::Response, is_nvidia: bool) -> String
     }
     match tokio::time::timeout(std::time::Duration::from_secs(30), resp.text()).await {
         Ok(Ok(text)) => text,
-        Ok(Err(error)) => format!("[não foi possível ler o corpo da resposta: {error}]"),
-        Err(_) => "[a NVIDIA não terminou de enviar o corpo do erro em 30 segundos]".into(),
+        Ok(Err(error)) => tf!("[não foi possível ler o corpo da resposta: {error}]"),
+        Err(_) => t!("[a NVIDIA não terminou de enviar o corpo do erro em 30 segundos]").into(),
     }
 }
 
@@ -582,7 +583,7 @@ pub async fn chat_stream(
             req.send(),
         )
         .await
-        .map_err(|_| anyhow!("NVIDIA não respondeu ao pedido HTTP em 180 segundos (modelo {model})."))??
+        .map_err(|_| anyhow!(tf!("NVIDIA não respondeu ao pedido HTTP em 180 segundos (modelo {model}).")))??
     } else {
         tokio::time::timeout(std::time::Duration::from_secs(IDLE_TIMEOUT_SECS), req.send())
             .await
@@ -624,7 +625,7 @@ pub async fn chat_stream(
                     retry_req.send(),
                 )
                 .await
-                .map_err(|_| anyhow!("NVIDIA não respondeu ao repetir o pedido sem reasoning_effort (modelo {model})."))??
+                .map_err(|_| anyhow!(tf!("NVIDIA não respondeu ao repetir o pedido sem reasoning_effort (modelo {model}).")))??
             } else {
                 tokio::time::timeout(std::time::Duration::from_secs(IDLE_TIMEOUT_SECS), retry_req.send())
                     .await
@@ -635,18 +636,18 @@ pub async fn chat_stream(
                 let text = response_error_body(resp, is_nvidia).await;
                 if is_nvidia {
                     return Err(anyhow!(
-                        "NVIDIA respondeu HTTP {status} para {model} após {:.1}s: {text}",
+                        tf!("NVIDIA respondeu HTTP {status} para {model} após {:.1}s: {text}",
                         request_started.elapsed().as_secs_f64()
-                    ));
+                    )));
                 }
                 return Err(anyhow!("provider request failed ({status}): {text}"));
             }
         } else {
             if is_nvidia {
                 return Err(anyhow!(
-                    "NVIDIA respondeu HTTP {status} para {model} após {:.1}s: {text}",
+                    tf!("NVIDIA respondeu HTTP {status} para {model} após {:.1}s: {text}",
                     request_started.elapsed().as_secs_f64()
-                ));
+                )));
             }
             return Err(anyhow!("provider request failed ({status}): {text}"));
         }
@@ -669,7 +670,7 @@ pub async fn chat_stream(
                 stream.next(),
             )
             .await
-            .map_err(|_| anyhow!("NVIDIA parou de enviar dados por 180 segundos (modelo {model})."))?
+            .map_err(|_| anyhow!(tf!("NVIDIA parou de enviar dados por 180 segundos (modelo {model}).")))?
         } else {
             tokio::time::timeout(std::time::Duration::from_secs(IDLE_TIMEOUT_SECS), stream.next())
                 .await
@@ -747,8 +748,8 @@ pub async fn chat_stream(
 
     if let Some(motivo) = stream_cut_short(finished, &content, &tool_calls) {
         return Err(anyhow!(
-            "O servidor do modelo encerrou a resposta {motivo} (modelo {model}). Ele pode ter caído: confira se o servidor está no ar e mande de novo."
-        ));
+            tf!("O servidor do modelo encerrou a resposta {motivo} (modelo {model}). Ele pode ter caído: confira se o servidor está no ar e mande de novo."
+        )));
     }
 
     let final_tool_calls: Option<Vec<ToolCall>> = if tool_calls.is_empty() {

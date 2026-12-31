@@ -13,6 +13,7 @@ use crate::context::{self, FIXED_BLOCKS_KEEP_RATIO, estimate_messages_tokens};
 use crate::db::Banco;
 use crate::models::{ChatMessage, FixedContextState, ToolSpec};
 use crate::provedor;
+use crate::lingua::{t, tf};
 
 /// Quanto da janela um pedido de resumo pode ocupar com a conversa. O que não couber vai no próximo pedido.
 const PEDIDO_RATIO: f32 = 0.60;
@@ -261,7 +262,7 @@ impl Conversa {
         let sistema = prompt(&banco.lock().unwrap())?;
         let mut feitas = 0;
         while feitas < total {
-            avisar(Evento::Estado(if feitas == 0 { "Compactando o contexto…".into() } else { format!("Compactando o contexto… {}%", feitas * 100 / total) }));
+            avisar(Evento::Estado(if feitas == 0 { t!("Compactando o contexto…").into() } else { tf!("Compactando o contexto… {}%", feitas * 100 / total) }));
             let resto = &self.mensagens[1..=total - feitas];
             let n = pedaco(resto, limite_do_pedido(alvo, &self.resumo), &alvo.modelo);
             let trecho: Vec<ChatMessage> = mensagem_do_resumo(&self.resumo).into_iter().chain(resto[..n].iter().cloned()).collect();
@@ -349,7 +350,7 @@ async fn pedir(alvo: &Alvo, sistema: &str, pedido: String) -> Result<String> {
     let r = provedor::chat_stream(&|_| {}, &c.destino(), alvo.chave.clone(), &alvo.modelo, &mensagens, &[], c.tipo.default_reasoning_effort(), None).await?;
     let resumo = r.message.content.trim().to_string();
     if resumo.is_empty() {
-        bail!("o modelo devolveu um resumo vazio; o contexto ficou como estava");
+        bail!(t!("o modelo devolveu um resumo vazio; o contexto ficou como estava"));
     }
     Ok(resumo)
 }

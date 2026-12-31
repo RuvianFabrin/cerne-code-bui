@@ -3,6 +3,7 @@
 use super::paineis::{botao, campo, campo_de_chave, coluna, nota, titulo};
 use super::*;
 use crate::provedor::busca::{BUSCADORES, Busca, Buscador};
+use crate::lingua::{t, tf};
 
 /// O que se edita na aba, até salvar.
 #[derive(Default)]
@@ -20,7 +21,7 @@ impl Tela {
         self.form.busca = Pesquisa::default();
         match self.banco.busca() {
             Ok(b) => self.form.busca.b = b,
-            Err(e) => self.aviso = format!("Não consegui ler a pesquisa: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui ler a pesquisa: {e:#}"),
         }
         self.conferir_chave(cx);
     }
@@ -78,9 +79,9 @@ impl Tela {
         }
         let endereco = |u: &str| u.starts_with("http://") || u.starts_with("https://");
         let falta = match b.provider {
-            Buscador::Searxng if !endereco(&b.searxng_url) => "Escreva o endereço do SearXNG, começando com http:// ou https://.",
-            Buscador::Bing if !endereco(&b.bing_endpoint) => "Escreva o endereço do Bing, começando com http:// ou https://.",
-            Buscador::GoogleCse if b.google_cse_id.is_empty() => "Escreva o Search Engine ID (cx) do Google.",
+            Buscador::Searxng if !endereco(&b.searxng_url) => t!("Escreva o endereço do SearXNG, começando com http:// ou https://."),
+            Buscador::Bing if !endereco(&b.bing_endpoint) => t!("Escreva o endereço do Bing, começando com http:// ou https://."),
+            Buscador::GoogleCse if b.google_cse_id.is_empty() => t!("Escreva o Search Engine ID (cx) do Google."),
             _ => "",
         };
         self.aviso = falta.into();
@@ -94,12 +95,12 @@ impl Tela {
         }
         let (b, chave) = (self.form.busca.b.clone(), self.form.busca.chave.trim().to_string());
         if b.provider.cofre().is_some() && chave.is_empty() && self.form.busca.guardada == Some(false) {
-            return self.aviso = format!("Escreva a chave de API do {}.", b.provider.nome());
+            return self.aviso = tf!("Escreva a chave de API do {}.", b.provider.nome());
         }
         if let Err(e) = self.banco.guardar_busca(&b) {
-            return self.aviso = format!("Não consegui salvar: {e:#}");
+            return self.aviso = tf!("Não consegui salvar: {e:#}");
         }
-        self.aviso = format!("Pesquisa salva: {}.", b.provider.nome());
+        self.aviso = tf!("Pesquisa salva: {}.", b.provider.nome());
         if chave.is_empty() {
             return;
         }
@@ -112,7 +113,7 @@ impl Tela {
                     t.form.busca.chave.clear();
                     t.form.busca.guardada = Some(true);
                 }
-                Err(e) => t.aviso = format!("Não consegui guardar a chave: {e:#}"),
+                Err(e) => t.aviso = tf!("Não consegui guardar a chave: {e:#}"),
             }
         }, cx);
     }
@@ -128,7 +129,7 @@ impl Tela {
             t.form.busca.ocupado = false;
             match r {
                 Ok(()) => t.form.busca.guardada = Some(false),
-                Err(e) => t.aviso = format!("Não consegui tirar a chave: {e:#}"),
+                Err(e) => t.aviso = tf!("Não consegui tirar a chave: {e:#}"),
             }
         }, cx);
     }
@@ -140,7 +141,7 @@ impl Tela {
             return;
         }
         let (b, digitada) = (self.form.busca.b.clone(), self.form.busca.chave.trim().to_string());
-        (self.form.busca.ocupado, self.form.busca.situacao) = (true, "Pesquisando…".into());
+        (self.form.busca.ocupado, self.form.busca.situacao) = (true, t!("Pesquisando…").into());
         let testar = async move {
             let buscador = b.provider;
             let chave = if digitada.is_empty() { tokio::task::spawn_blocking(move || buscador.chave()).await?? } else { Some(digitada) };
@@ -149,9 +150,9 @@ impl Tela {
         self.na_busca(testar, |t, r| {
             t.form.busca.ocupado = false;
             t.form.busca.situacao = match r {
-                Ok(0) => "Conectou, mas não veio nenhum resultado.".into(),
-                Ok(n) => format!("✓ Funcionou: {n} resultados."),
-                Err(e) => format!("Não funcionou: {e:#}"),
+                Ok(0) => t!("Conectou, mas não veio nenhum resultado.").into(),
+                Ok(n) => tf!("✓ Funcionou: {n} resultados."),
+                Err(e) => tf!("Não funcionou: {e:#}"),
             };
         }, cx);
     }
@@ -160,35 +161,35 @@ impl Tela {
         let p = &self.form.busca;
         let mut opcoes = div().flex().flex_wrap().gap_3();
         for (buscador, id, nome) in BUSCADORES {
-            opcoes = opcoes.child(botao().id(id).when(buscador == p.b.provider, |d| d.style("border-color: var(--acento)")).child(nome).on_click(cx.listener(move |t, _, _, cx| t.escolher_buscador(buscador, cx))));
+            opcoes = opcoes.child(botao().id(id).when(buscador == p.b.provider, |d| d.style("border-color: var(--acento)")).child(nome.t()).on_click(cx.listener(move |t, _, _, cx| t.escolher_buscador(buscador, cx))));
         }
         let explica = match p.b.provider {
-            Buscador::Auto => "Usa o DuckDuckGo e, se vier pouco, o Brave e o Mojeek. Não precisa de conta nem de instalar nada.",
-            Buscador::Searxng => "Um SearXNG seu, com a saída JSON ligada no settings.yml.",
-            _ => "Precisa de uma chave de API deste serviço. Ela fica no cofre do sistema, a mesma do Cerne Code.",
+            Buscador::Auto => t!("Usa o DuckDuckGo e, se vier pouco, o Brave e o Mojeek. Não precisa de conta nem de instalar nada."),
+            Buscador::Searxng => t!("Um SearXNG seu, com a saída JSON ligada no settings.yml."),
+            _ => t!("Precisa de uma chave de API deste serviço. Ela fica no cofre do sistema, a mesma do Cerne Code."),
         };
-        let mut corpo = coluna().child(titulo("Pesquisa na internet"))
-            .child(nota("O modelo pesquisa e lê páginas quando precisa, ou quando você pede no chat. Vale para todas as sessões, com ou sem pasta."))
+        let mut corpo = coluna().child(titulo(t!("Pesquisa na internet")))
+            .child(nota(t!("O modelo pesquisa e lê páginas quando precisa, ou quando você pede no chat. Vale para todas as sessões, com ou sem pasta.")))
             .child(opcoes)
             .child(nota(explica));
         match p.b.provider {
-            Buscador::Searxng => corpo = corpo.child(div().flex().child(campo("busca-endereco", "Endereço do SearXNG", &p.b.searxng_url, false, cx, |f| &mut f.busca.b.searxng_url))),
-            Buscador::GoogleCse => corpo = corpo.child(div().flex().child(campo("busca-cx", "Search Engine ID (cx)", &p.b.google_cse_id, false, cx, |f| &mut f.busca.b.google_cse_id))),
-            Buscador::Bing => corpo = corpo.child(div().flex().child(campo("busca-bing-endereco", "Endereço", &p.b.bing_endpoint, false, cx, |f| &mut f.busca.b.bing_endpoint))),
+            Buscador::Searxng => corpo = corpo.child(div().flex().child(campo("busca-endereco", t!("Endereço do SearXNG"), &p.b.searxng_url, false, cx, |f| &mut f.busca.b.searxng_url))),
+            Buscador::GoogleCse => corpo = corpo.child(div().flex().child(campo("busca-cx", t!("Search Engine ID (cx)"), &p.b.google_cse_id, false, cx, |f| &mut f.busca.b.google_cse_id))),
+            Buscador::Bing => corpo = corpo.child(div().flex().child(campo("busca-bing-endereco", t!("Endereço"), &p.b.bing_endpoint, false, cx, |f| &mut f.busca.b.bing_endpoint))),
             _ => {}
         }
         if p.b.provider.cofre().is_some() {
-            let rotulo = if p.guardada.is_none() { "Chave de API (consultando o cofre…)" } else { "Chave de API" };
+            let rotulo = if p.guardada.is_none() { t!("Chave de API (consultando o cofre…)") } else { t!("Chave de API") };
             let mut linha = div().flex().gap_3().items_end().child(campo_de_chave("busca-chave", rotulo, &p.chave, p.guardada, cx, |f| &mut f.busca.chave));
             if p.guardada == Some(true) {
-                linha = linha.child(botao().id("busca-tirar-chave").child("Remover chave").on_click(cx.listener(|t, _, _, cx| t.tirar_chave_da_busca(cx))));
+                linha = linha.child(botao().id("busca-tirar-chave").child(t!("Remover chave")).on_click(cx.listener(|t, _, _, cx| t.tirar_chave_da_busca(cx))));
             }
             corpo = corpo.child(linha);
         }
         corpo
             .child(div().flex().gap_3()
-                .child(botao().id("busca-salvar").child("Salvar").on_click(cx.listener(|t, _, _, cx| t.salvar_busca(cx))))
-                .child(botao().id("busca-testar").child("Testar").on_click(cx.listener(|t, _, _, cx| t.testar_busca(cx)))))
+                .child(botao().id("busca-salvar").child(t!("Salvar")).on_click(cx.listener(|t, _, _, cx| t.salvar_busca(cx))))
+                .child(botao().id("busca-testar").child(t!("Testar")).on_click(cx.listener(|t, _, _, cx| t.testar_busca(cx)))))
             .children((!p.situacao.is_empty()).then(|| div().id("busca-situacao").style("overflow-wrap: anywhere").child(p.situacao.clone())))
     }
 }

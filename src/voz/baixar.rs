@@ -8,9 +8,10 @@ use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 
 use super::idioma::Idioma;
+use crate::lingua::{Texto, fixo, t, tf};
 
 struct Peca {
-    nome: &'static str,
+    nome: Texto,
     url: &'static str,
     bytes: u64,
     sha: &'static str,
@@ -65,21 +66,21 @@ impl Tamanho {
 // do que o medium num processador. Os tempos e erros saem de `compara_os_whispers`.
 const WHISPERS: [Peca; 3] = [
     Peca {
-        nome: "o Whisper",
+        nome: fixo!("o Whisper"),
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
         bytes: 59_707_625,
         sha: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
         destino: "ggml-base-q5_1.bin",
     },
     Peca {
-        nome: "o Whisper",
+        nome: fixo!("o Whisper"),
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
         bytes: 190_085_487,
         sha: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
         destino: "ggml-small-q5_1.bin",
     },
     Peca {
-        nome: "o Whisper",
+        nome: fixo!("o Whisper"),
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin",
         bytes: 539_212_467,
         sha: "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f",
@@ -89,7 +90,7 @@ const WHISPERS: [Peca; 3] = [
 
 /// O que serve a qualquer escolha.
 const COMUM: Peca = Peca {
-    nome: "o detector de fala",
+    nome: fixo!("o detector de fala"),
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
     bytes: 643_854,
     sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
@@ -100,7 +101,7 @@ const COMUM: Peca = Peca {
 macro_rules! voz {
     ($nome:literal, $bytes:literal, $sha:literal) => {
         Peca {
-            nome: "a voz (Piper)",
+            nome: fixo!("a voz (Piper)"),
             url: concat!("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-", $nome, ".tar.bz2"),
             bytes: $bytes,
             sha: $sha,
@@ -162,13 +163,13 @@ pub fn instalada(pasta: &Path, e: Escolha) -> bool {
 
 /// `avisar` recebe o nome da peça e quantos bytes já vieram, dos que `falta` dizia.
 pub async fn baixar(pasta: PathBuf, e: Escolha, avisar: impl Fn(&'static str, u64) + Send) -> Result<()> {
-    std::fs::create_dir_all(&pasta).with_context(|| format!("criando {}", pasta.display()))?;
+    std::fs::create_dir_all(&pasta).with_context(|| tf!("criando {}", pasta.display()))?;
     let cliente = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(20)).read_timeout(std::time::Duration::from_secs(60)).build()?;
     let mut feito = 0;
     for p in faltam(&pasta, e) {
-        avisar(p.nome, feito);
+        avisar(p.nome.t(), feito);
         let parte = pasta.join(format!("{}.parte", p.destino));
-        trazer(&cliente, p.url, p.bytes, p.sha, &parte, |n| avisar(p.nome, feito + n)).await.with_context(|| format!("baixando {}", p.nome))?;
+        trazer(&cliente, p.url, p.bytes, p.sha, &parte, |n| avisar(p.nome.t(), feito + n)).await.with_context(|| tf!("baixando {}", p.nome.t()))?;
         if p.url.ends_with(".tar.bz2") {
             let (de, em) = (parte.clone(), pasta.clone());
             tokio::task::spawn_blocking(move || extrair(&de, &em, p.destino)).await??;
@@ -203,7 +204,7 @@ pub async fn trazer(cliente: &reqwest::Client, url: &str, bytes: u64, sha: &str,
     drop(arquivo);
     if format!("{:x}", soma.finalize()) != sha {
         let _ = std::fs::remove_file(parte);
-        bail!("o arquivo não chegou como devia (vieram {veio} de {bytes} bytes); tente de novo");
+        bail!(tf!("o arquivo não chegou como devia (vieram {veio} de {bytes} bytes); tente de novo"));
     }
     Ok(())
 }
@@ -215,7 +216,7 @@ fn extrair(parte: &Path, pasta: &Path, nome: &str) -> Result<()> {
         std::fs::remove_dir_all(&obra)?;
     }
     let dados = std::io::BufReader::new(std::fs::File::open(parte)?);
-    tar::Archive::new(bzip2::read::BzDecoder::new(dados)).unpack(&obra).context("descompactando a voz")?;
+    tar::Archive::new(bzip2::read::BzDecoder::new(dados)).unpack(&obra).context(t!("descompactando a voz"))?;
     std::fs::rename(obra.join(nome), pasta.join(nome))?;
     std::fs::remove_dir_all(&obra)?;
     std::fs::remove_file(parte)?;

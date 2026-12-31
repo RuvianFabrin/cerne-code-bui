@@ -11,6 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Child;
 
 use super::shell;
+use crate::lingua::tf;
 
 const MAX_OUTPUT_LINES: usize = 2_000;
 /// Comandos já encerrados que continuam consultáveis.
@@ -82,7 +83,7 @@ impl Trabalhos {
                 avisar(Concluido {
                     sessao,
                     nota: format!("[Comando em segundo plano concluido]\ncomando: {command}\nid: {id}\noutput (ultimas {MAX_OUTPUT_LINES} linhas):\n{}", linhas.join("\n")),
-                    resumo: format!("Comando em segundo plano concluído: {command}\n\n{fim}"),
+                    resumo: tf!("Comando em segundo plano concluído: {command}\n\n{fim}"),
                 });
             });
         }

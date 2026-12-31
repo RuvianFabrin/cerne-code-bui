@@ -3,6 +3,7 @@
 use super::paineis::{botao, coluna, nota, titulo};
 use super::*;
 use crate::agente::{MEMORY_PROMPT_MAX_CHARS, SESSION_MEMORY_MAX_BYTES, memoria_geral};
+use crate::lingua::{t, tf};
 
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(super) enum Qual {
@@ -51,7 +52,7 @@ impl Tela {
             }
             let e = match self.memoria_gravada(&qual) {
                 Ok(texto) => Edicao { base: texto.clone(), texto, erro: None },
-                Err(e) => Edicao { erro: Some(format!("Não consegui ler a memória: {e:#}")), ..Default::default() },
+                Err(e) => Edicao { erro: Some(tf!("Não consegui ler a memória: {e:#}")), ..Default::default() },
             };
             self.memorias.insert(qual, e);
         }
@@ -68,19 +69,19 @@ impl Tela {
         };
         let gravou = match r {
             Ok(gravou) => gravou,
-            Err(e) => return self.aviso = format!("Não consegui salvar: {e:#}"),
+            Err(e) => return self.aviso = tf!("Não consegui salvar: {e:#}"),
         };
         if gravou {
             self.memorias.insert(qual, Edicao { base: texto.clone(), texto, erro: None });
-            self.aviso = "Memória salva. Vale a partir da próxima mensagem.".into();
+            self.aviso = t!("Memória salva. Vale a partir da próxima mensagem.").into();
             return;
         }
         match self.memoria_gravada(&qual) {
             Ok(atual) => {
                 self.memorias.insert(qual, Edicao { base: atual, texto, erro: None });
-                self.aviso = "Não salvei: esta memória mudou enquanto você editava. Salvar de novo fica com o seu texto; Descartar traz o que está gravado.".into();
+                self.aviso = t!("Não salvei: esta memória mudou enquanto você editava. Salvar de novo fica com o seu texto; Descartar traz o que está gravado.").into();
             }
-            Err(e) => self.aviso = format!("Não consegui salvar: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui salvar: {e:#}"),
         }
     }
 
@@ -96,7 +97,7 @@ impl Tela {
         let geral = *qual == Qual::Geral;
         let mut abas = div().flex().gap_3();
         let sessao = self.sessoes.get(self.atual).map(|s| Qual::Sessao(s.id.clone())).unwrap_or_default();
-        for (id, nome, alvo) in [("memoria-sessao", "Desta sessão", sessao), ("memoria-geral", "Geral", Qual::Geral)] {
+        for (id, nome, alvo) in [("memoria-sessao", t!("Desta sessão"), sessao), ("memoria-geral", t!("Geral"), Qual::Geral)] {
             // o ponto avisa que há texto não salvo na outra aba
             let nome = if self.memorias.get(&alvo).is_some_and(Edicao::mudou) { format!("{nome} •") } else { nome.into() };
             let borda = if alvo == *qual { "var(--acento)" } else { "var(--botao-borda)" };
@@ -107,11 +108,11 @@ impl Tela {
             })));
         }
         let (ajuda, dica) = if geral {
-            ("Vale para todas as sessões: preferências suas, convenções, decisões já tomadas. O modelo acrescenta fatos aqui. Edite ou apague livremente.", "Vazia ainda. O modelo registra aqui o que vale lembrar sempre, ou você escreve.")
+            (t!("Vale para todas as sessões: preferências suas, convenções, decisões já tomadas. O modelo acrescenta fatos aqui. Edite ou apague livremente."), t!("Vazia ainda. O modelo registra aqui o que vale lembrar sempre, ou você escreve."))
         } else {
-            ("Só desta sessão. Vai inteira para o modelo em todo turno e nunca é compactada.", "Vazia ainda. O modelo registra aqui o que importa, ou você escreve.")
+            (t!("Só desta sessão. Vai inteira para o modelo em todo turno e nunca é compactada."), t!("Vazia ainda. O modelo registra aqui o que importa, ou você escreve."))
         };
-        let corpo = coluna().h_full().child(titulo("Memória")).child(abas).child(nota(ajuda));
+        let corpo = coluna().h_full().child(titulo(t!("Memória"))).child(abas).child(nota(ajuda));
         let Some(e) = self.memorias.get(qual) else { return corpo };
         if let Some(erro) = &e.erro {
             return corpo.child(div().style("color: var(--vermelho); overflow-wrap: anywhere").child(erro.clone()));
@@ -139,16 +140,16 @@ impl Tela {
         let (letras, bytes) = (e.texto.trim().chars().count(), e.texto.len());
         let ctx_fixo = self.sessoes.get(self.atual).is_some_and(|s| s.config.fixed_context.enabled);
         let (tamanho, cor) = if geral && letras > MEMORY_PROMPT_MAX_CHARS {
-            (format!("{letras} caracteres: só os {MEMORY_PROMPT_MAX_CHARS} do fim vão para o modelo."), "ambar")
+            (tf!("{letras} caracteres: só os {MEMORY_PROMPT_MAX_CHARS} do fim vão para o modelo."), "ambar")
         } else if !geral && ctx_fixo && bytes > SESSION_MEMORY_MAX_BYTES {
-            (format!("{bytes} bytes. Vai inteira, mas com ctx fixo o modelo só grava até {SESSION_MEMORY_MAX_BYTES}: ao acrescentar, pode apagar linhas antigas."), "ambar")
+            (tf!("{bytes} bytes. Vai inteira, mas com ctx fixo o modelo só grava até {SESSION_MEMORY_MAX_BYTES}: ao acrescentar, pode apagar linhas antigas."), "ambar")
         } else {
-            (format!("{letras} caracteres"), "suave")
+            (tf!("{letras} caracteres"), "suave")
         };
-        let descartar = e.mudou().then(|| botao().id("memoria-descartar").child("Descartar").on_click(cx.listener(|t, _, _, cx| t.descartar_memoria(cx))));
+        let descartar = e.mudou().then(|| botao().id("memoria-descartar").child(t!("Descartar")).on_click(cx.listener(|t, _, _, cx| t.descartar_memoria(cx))));
         corpo.child(campo).child(
             div().flex().items_center().gap_3()
-                .child(botao().id("memoria-salvar").child("Salvar").on_click(cx.listener(|t, _, _, cx| t.salvar_memoria(cx))))
+                .child(botao().id("memoria-salvar").child(t!("Salvar")).on_click(cx.listener(|t, _, _, cx| t.salvar_memoria(cx))))
                 .children(descartar)
                 .child(div().flex_1().min_w(px(0.0)).style(format!("color: var(--{cor}); font-size: 13px; text-align: right")).child(tamanho)),
         )

@@ -6,6 +6,7 @@ use crate::agente::revisao;
 use crate::db::Edicao;
 use crate::encoding::decode;
 use crate::passo::desenhar_diff;
+use crate::lingua::{t, tf};
 
 /// A lista da sessão aberta.
 #[derive(Default)]
@@ -22,7 +23,7 @@ impl Tela {
         let Some(s) = self.sessoes.get(self.atual) else { return };
         match self.banco.edicoes(&s.id) {
             Ok(e) => self.revisao.edicoes = e,
-            Err(e) => self.aviso = format!("Não consegui ler as edições: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui ler as edições: {e:#}"),
         }
         let r = &mut self.revisao;
         r.aberta &= !r.edicoes.is_empty();
@@ -68,7 +69,7 @@ impl Tela {
                     self.ver_edicao(id);
                 }
             }
-            Err(e) => self.aviso = format!("Não consegui {}: {e:#}", if aceitar { "aceitar" } else { "desfazer" }),
+            Err(e) => self.aviso = tf!("Não consegui {}: {e:#}", if aceitar { t!("aceitar") } else { t!("desfazer") }),
         }
         cx.notify();
     }
@@ -80,17 +81,17 @@ impl Tela {
             return None;
         }
         let todas: Vec<i64> = r.edicoes.iter().map(|e| e.id).collect();
-        let quantas = if todas.len() == 1 { "1 edição para revisar".into() } else { format!("{} edições para revisar", todas.len()) };
+        let quantas = if todas.len() == 1 { t!("1 edição para revisar").into() } else { tf!("{} edições para revisar", todas.len()) };
         let mut topo = div().flex().flex_wrap().items_center().gap_2()
             .child(div().flex_1().style("font-weight: 600; white-space: nowrap").child(quantas))
-            .child(botao().id("revisar").child(if r.aberta { "Esconder" } else { "Revisar" }).on_click(cx.listener(|t, _, _, cx| t.abrir_revisao(cx))));
+            .child(botao().id("revisar").child(if r.aberta { t!("Esconder") } else { t!("Revisar") }).on_click(cx.listener(|t, _, _, cx| t.abrir_revisao(cx))));
         if r.aberta && todas.len() > 1 {
             // da mais nova para a mais antiga: cada arquivo volta passo a passo ao que era
             let ids: Vec<i64> = todas.iter().rev().copied().collect();
-            topo = topo.child(botao().id("rejeitar-todas").child("Rejeitar todas").on_click(cx.listener(move |t, _, _, cx| t.decidir(&ids, false, cx))));
+            topo = topo.child(botao().id("rejeitar-todas").child(t!("Rejeitar todas")).on_click(cx.listener(move |t, _, _, cx| t.decidir(&ids, false, cx))));
         }
         if !r.aberta || todas.len() > 1 {
-            topo = topo.child(botao().id("aceitar-todas").child(if todas.len() > 1 { "Aceitar todas" } else { "Aceitar" }).on_click(cx.listener(move |t, _, _, cx| t.decidir(&todas, true, cx))));
+            topo = topo.child(botao().id("aceitar-todas").child(if todas.len() > 1 { t!("Aceitar todas") } else { t!("Aceitar") }).on_click(cx.listener(move |t, _, _, cx| t.decidir(&todas, true, cx))));
         }
         let mut cartao = div().id("revisao").style("background-color: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; font-size: 14px").child(topo);
         if r.aberta {
@@ -106,8 +107,8 @@ impl Tela {
                             }
                             cx.notify();
                         })))
-                        .child(botao().id(format!("rejeitar{id}")).child("Rejeitar").on_click(cx.listener(move |t, _, _, cx| t.decidir(&[id], false, cx))))
-                        .child(botao().id(format!("aceitar{id}")).style("border-color: var(--acento)").child("Aceitar").on_click(cx.listener(move |t, _, _, cx| t.decidir(&[id], true, cx)))),
+                        .child(botao().id(format!("rejeitar{id}")).child(t!("Rejeitar")).on_click(cx.listener(move |t, _, _, cx| t.decidir(&[id], false, cx))))
+                        .child(botao().id(format!("aceitar{id}")).style("border-color: var(--acento)").child(t!("Aceitar")).on_click(cx.listener(move |t, _, _, cx| t.decidir(&[id], true, cx)))),
                 );
                 if let Some((_, diff)) = vendo {
                     item = item.child(div().mt_2().child(desenhar_diff(sem_cabecalho(diff))));
@@ -132,7 +133,7 @@ pub(super) fn cabecalho_da_edicao(caminho: &str, nova: bool, mais: u32, menos: u
     div().flex_1().min_w(px(0.0)).attr("title", caminho.to_string()).style("line-height: 18px; user-select: none")
         .child(div().flex().items_center().gap_2()
             .child(div().min_w(px(0.0)).style("font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis").child(nome.to_string()))
-            .children(nova.then(|| div().flex_shrink_0().style("color: var(--suave); font-size: 12px").child("arquivo novo")))
+            .children(nova.then(|| div().flex_shrink_0().style("color: var(--suave); font-size: 12px").child(t!("arquivo novo"))))
             .children((mais > 0).then(|| conta(format!("+{mais}"), "verde")))
             .children((menos > 0).then(|| conta(format!("-{menos}"), "vermelho"))))
         .child(div().style("color: var(--suave); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis").child(pasta.to_string()))

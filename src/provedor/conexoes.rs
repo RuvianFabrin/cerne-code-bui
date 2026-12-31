@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::Destino;
 use crate::models::ProviderKind;
+use crate::lingua::t;
 
 const COFRE: &str = "cerne";
 
@@ -75,18 +76,18 @@ pub fn chave_do_cofre(nome: &str) -> Result<Option<String>> {
     match keyring::Entry::new(COFRE, nome)?.get_password() {
         Ok(c) => Ok(Some(c)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(e).context("lendo a chave no cofre do sistema"),
+        Err(e) => Err(e).context(t!("lendo a chave no cofre do sistema")),
     }
 }
 
 pub fn guardar_no_cofre(nome: &str, chave: &str) -> Result<()> {
-    keyring::Entry::new(COFRE, nome)?.set_password(chave).context("gravando a chave no cofre do sistema")
+    keyring::Entry::new(COFRE, nome)?.set_password(chave).context(t!("gravando a chave no cofre do sistema"))
 }
 
 pub fn tirar_do_cofre(nome: &str) -> Result<()> {
     match keyring::Entry::new(COFRE, nome)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e).context("tirando a chave do cofre do sistema"),
+        Err(e) => Err(e).context(t!("tirando a chave do cofre do sistema")),
     }
 }
 

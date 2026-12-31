@@ -11,15 +11,16 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::conexoes::{Conexao, chave_do_cofre, guardar_no_cofre};
+use crate::lingua::{Texto, fixo, t, tf, igual};
 
 /// (id, nome, endereço padrão). O vazio é qualquer servidor compatível com a OpenAI.
-pub const PROVEDORES: [(&str, &str, &str); 6] = [
-    ("", "Local / compatível com OpenAI", ""),
-    ("openrouter", "OpenRouter", "https://openrouter.ai/api/v1"),
-    ("openai", "OpenAI", "https://api.openai.com/v1"),
-    ("gemini", "Google (Gemini, Imagen)", "https://generativelanguage.googleapis.com/v1beta"),
-    ("xai", "xAI (Grok Imagine)", "https://api.x.ai/v1"),
-    ("fal", "fal.ai", "https://queue.fal.run"),
+pub const PROVEDORES: [(&str, Texto, &str); 6] = [
+    ("", fixo!("Local / compatível com OpenAI"), ""),
+    ("openrouter", igual("OpenRouter"), "https://openrouter.ai/api/v1"),
+    ("openai", igual("OpenAI"), "https://api.openai.com/v1"),
+    ("gemini", igual("Google (Gemini, Imagen)"), "https://generativelanguage.googleapis.com/v1beta"),
+    ("xai", igual("xAI (Grok Imagine)"), "https://api.x.ai/v1"),
+    ("fal", igual("fal.ai"), "https://queue.fal.run"),
 ];
 
 /// O gerador escolhido, com os mesmos campos da configuração do Cerne Code.
@@ -73,7 +74,7 @@ impl Gerador {
             return s.label.clone();
         }
         let provedor = match PROVEDORES.iter().find(|p| p.0 == self.provider) {
-            Some(p) if !p.0.is_empty() => p.1,
+            Some(p) if !p.0.is_empty() => p.1.t(),
             _ => self.base_url.as_str(),
         };
         if self.model.is_empty() { provedor.into() } else { format!("{}  ·  {provedor}", self.model) }
@@ -83,7 +84,7 @@ impl Gerador {
         Ok(match self.provider.as_str() {
             "" => "image_gen_api_key".into(),
             p @ ("openai" | "gemini" | "xai" | "fal") => format!("media_api_key_{p}"),
-            _ => bail!("a chave deste provedor fica na conexão dele, em Configurações, aba Conexões"),
+            _ => bail!(t!("a chave deste provedor fica na conexão dele, em Configurações, aba Conexões")),
         })
     }
 
@@ -107,17 +108,17 @@ impl Gerador {
 
     /// Junta endereço e chave. Pode esperar o cofre: não chamar na thread da tela.
     pub fn ligar(&self, conexoes: &[Conexao]) -> Result<Ligacao> {
-        ensure!(PROVEDORES.iter().any(|p| p.0 == self.provider), "gerador de imagem desconhecido: {}", self.provider);
+        ensure!(PROVEDORES.iter().any(|p| p.0 == self.provider), tf!("gerador de imagem desconhecido: {}", self.provider));
         let ligacao = |base: &str, chave| Ligacao { provedor: self.provider.clone(), base: base.trim_end_matches('/').into(), chave };
         if !self.connection_id.is_empty() {
             let id = self.connection_id.strip_prefix("custom:").unwrap_or(&self.connection_id);
-            let c = self.conexoes(conexoes).into_iter().find(|c| c.id == id).context("a conexão escolhida para o gerador não existe mais ou é de outro provedor")?;
-            let chave = c.chave()?.with_context(|| format!("guarde a chave da conexão {} em Configurações, aba Conexões", c.nome))?;
+            let c = self.conexoes(conexoes).into_iter().find(|c| c.id == id).context(t!("a conexão escolhida para o gerador não existe mais ou é de outro provedor"))?;
+            let chave = c.chave()?.with_context(|| tf!("guarde a chave da conexão {} em Configurações, aba Conexões", c.nome))?;
             // as conexões de conversa do Google e da fal usam outro caminho
             let base = if matches!(self.provider.as_str(), "gemini" | "fal") { endereco_padrao(&self.provider) } else { &c.url };
             return Ok(ligacao(base, Some(chave)));
         }
-        ensure!(self.configurado(), "configure o gerador de imagem");
+        ensure!(self.configurado(), t!("configure o gerador de imagem"));
         // o servidor que o próprio app liga não pede chave
         if !self.servidor.is_empty() {
             return Ok(ligacao(&self.base_url, None));
@@ -128,7 +129,7 @@ impl Gerador {
             Err(_) if self.provider.is_empty() => None,
             Err(e) => return Err(e),
         };
-        ensure!(self.provider.is_empty() || chave.is_some(), "guarde a chave do gerador ou escolha uma conexão que já tenha");
+        ensure!(self.provider.is_empty() || chave.is_some(), t!("guarde a chave do gerador ou escolha uma conexão que já tenha"));
         Ok(ligacao(&self.base_url, chave))
     }
 }
@@ -166,13 +167,13 @@ impl Ligacao {
     }
 
     async fn json(&self, req: reqwest::RequestBuilder) -> Result<Value> {
-        let r = self.com_chave(req).send().await.with_context(|| format!("não consegui conectar em {}", self.base))?;
+        let r = self.com_chave(req).send().await.with_context(|| tf!("não consegui conectar em {}", self.base))?;
         let situacao = r.status();
         if !situacao.is_success() {
             let texto: String = r.text().await.unwrap_or_default().chars().take(600).collect();
-            bail!("a API de imagem respondeu {situacao}: {texto}");
+            bail!(tf!("a API de imagem respondeu {situacao}: {texto}"));
         }
-        r.json().await.context("a resposta não é JSON válido")
+        r.json().await.context(t!("a resposta não é JSON válido"))
     }
 }
 
@@ -186,9 +187,9 @@ pub fn juntar_parametros(corpo: &mut Value, parametros: &Value) -> Result<()> {
     if parametros.is_null() {
         return Ok(());
     }
-    for (k, v) in parametros.as_object().context("os parâmetros adicionais precisam ser um objeto JSON")? {
+    for (k, v) in parametros.as_object().context(t!("os parâmetros adicionais precisam ser um objeto JSON"))? {
         if matches!(k.as_str(), "prompt" | "model" | "messages" | "contents" | "instances" | "image" | "images" | "image_url" | "image_urls" | "input_references") {
-            bail!("o parâmetro {k} é controlado pela caixa de texto");
+            bail!(tf!("o parâmetro {k} é controlado pela caixa de texto"));
         }
         corpo[k] = v.clone();
     }
@@ -199,13 +200,13 @@ fn modelo_valido(modelo: &str) -> Result<&str> {
     let certo = !modelo.is_empty()
         && modelo.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
         && modelo.chars().all(|c| c.is_ascii_alphanumeric() || "-_/.:".contains(c));
-    ensure!(certo, "escolha um modelo válido para o gerador de imagem");
+    ensure!(certo, t!("escolha um modelo válido para o gerador de imagem"));
     Ok(modelo.strip_prefix("models/").unwrap_or(modelo))
 }
 
 fn partes_da_uri(uri: &str) -> Result<(&str, &str)> {
-    let (tipo, dados) = uri.strip_prefix("data:").and_then(|u| u.split_once(";base64,")).context("imagem inválida")?;
-    ensure!(tipo.starts_with("image/"), "imagem inválida");
+    let (tipo, dados) = uri.strip_prefix("data:").and_then(|u| u.split_once(";base64,")).context(t!("imagem inválida"))?;
+    ensure!(tipo.starts_with("image/"), t!("imagem inválida"));
     Ok((tipo, dados))
 }
 
@@ -215,7 +216,7 @@ fn parte_do_formulario(uri: &str) -> Result<Part> {
         "image/png" => "png",
         "image/jpeg" => "jpg",
         "image/webp" => "webp",
-        _ => bail!("use imagem PNG, JPEG ou WebP"),
+        _ => bail!(t!("use imagem PNG, JPEG ou WebP")),
     };
     Ok(Part::bytes(BASE64.decode(dados)?).file_name(format!("reference.{ext}")).mime_str(tipo)?)
 }
@@ -257,7 +258,7 @@ pub async fn gerar(l: &Ligacao, modelo: &str, prompt: &str, imagens: &[String], 
                 l.json(http.post(format!("{}/images/edits", l.base)).multipart(f)).await?
             }
             "gemini" if modelo.starts_with("imagen-") => {
-                ensure!(imagens.is_empty(), "para editar imagens no Google, escolha um modelo Gemini de imagem");
+                ensure!(imagens.is_empty(), t!("para editar imagens no Google, escolha um modelo Gemini de imagem"));
                 let mut p = json!({"sampleCount": n});
                 juntar_parametros(&mut p, parametros)?;
                 let v = l.json(http.post(format!("{}/models/{modelo}:predict", l.base)).json(&json!({"instances": [{"prompt": prompt}], "parameters": p}))).await?;
@@ -282,7 +283,7 @@ pub async fn gerar(l: &Ligacao, modelo: &str, prompt: &str, imagens: &[String], 
                 json!({"data": dados})
             }
             "fal" => {
-                ensure!(imagens.is_empty(), "a edição na fal.ai usa campos próprios de cada modelo. Use OpenRouter, Google, OpenAI ou xAI para editar");
+                ensure!(imagens.is_empty(), t!("a edição na fal.ai usa campos próprios de cada modelo. Use OpenRouter, Google, OpenAI ou xAI para editar"));
                 let mut corpo = json!({"prompt": prompt});
                 juntar_parametros(&mut corpo, parametros)?;
                 let v = fila_da_fal(&http, l, modelo, &corpo).await?;
@@ -299,7 +300,7 @@ pub async fn gerar(l: &Ligacao, modelo: &str, prompt: &str, imagens: &[String], 
                     }
                 } else if provedor == "xai" {
                     corpo["response_format"] = json!("b64_json");
-                    ensure!(imagens.len() < 2, "a xAI aceita uma imagem de referência por vez");
+                    ensure!(imagens.len() < 2, t!("a xAI aceita uma imagem de referência por vez"));
                     if let Some(u) = imagens.first() {
                         corpo["image"] = json!({"url": u, "type": "image_url"});
                         rota = "images/edits";
@@ -314,22 +315,22 @@ pub async fn gerar(l: &Ligacao, modelo: &str, prompt: &str, imagens: &[String], 
 }
 
 async fn decodificar(valor: &Value) -> Result<Vec<Vec<u8>>> {
-    let dados = valor["data"].as_array().filter(|d| !d.is_empty()).context("a API respondeu sem nenhuma imagem")?;
+    let dados = valor["data"].as_array().filter(|d| !d.is_empty()).context(t!("a API respondeu sem nenhuma imagem"))?;
     let mut saida = Vec::new();
     for item in dados {
         let bytes = if let Some(b) = item["b64_json"].as_str() {
             BASE64.decode(b)?
         } else if let Some(u) = item["url"].as_str() {
             let url = reqwest::Url::parse(u)?;
-            ensure!(matches!(url.scheme(), "http" | "https"), "endereço de imagem inválido");
+            ensure!(matches!(url.scheme(), "http" | "https"), t!("endereço de imagem inválido"));
             // outro cliente e sem a chave: o endereço pode ser de outro site
             reqwest::Client::builder().timeout(Duration::from_secs(300)).build()?.get(url).send().await?.error_for_status()?.bytes().await?.to_vec()
         } else {
-            bail!("a API devolveu uma imagem sem dados nem endereço");
+            bail!(t!("a API devolveu uma imagem sem dados nem endereço"));
         };
         let png = tokio::task::spawn_blocking(move || -> Result<_> {
             let mut png = std::io::Cursor::new(Vec::new());
-            image::load_from_memory(&bytes).context("o que a API devolveu não é uma imagem")?.write_to(&mut png, image::ImageFormat::Png)?;
+            image::load_from_memory(&bytes).context(t!("o que a API devolveu não é uma imagem"))?.write_to(&mut png, image::ImageFormat::Png)?;
             Ok(png.into_inner())
         });
         saida.push(png.await??);
@@ -340,17 +341,17 @@ async fn decodificar(valor: &Value) -> Result<Vec<Vec<u8>>> {
 fn mesma_origem(base: &str, alvo: &str) -> Result<reqwest::Url> {
     let origem = reqwest::Url::parse(base)?;
     let url = origem.join(alvo)?;
-    ensure!(origem.origin() == url.origin(), "a API devolveu um endereço de acompanhamento fora do seu domínio");
+    ensure!(origem.origin() == url.origin(), t!("a API devolveu um endereço de acompanhamento fora do seu domínio"));
     Ok(url)
 }
 
 async fn fila_da_fal(http: &reqwest::Client, l: &Ligacao, modelo: &str, corpo: &Value) -> Result<Value> {
     let pedido = l.json(http.post(format!("{}/{modelo}", l.base)).json(corpo)).await?;
-    let endereco = |campo: &str| mesma_origem(&l.base, pedido[campo].as_str().ok_or_else(|| anyhow!("fal.ai sem {campo}"))?);
+    let endereco = |campo: &str| mesma_origem(&l.base, pedido[campo].as_str().ok_or_else(|| anyhow!(tf!("fal.ai sem {campo}")))?);
     let (situacao, resposta) = (endereco("status_url")?, endereco("response_url")?);
     let limite = tokio::time::Instant::now() + Duration::from_secs(1800);
     loop {
-        ensure!(tokio::time::Instant::now() < limite, "a geração demorou demais");
+        ensure!(tokio::time::Instant::now() < limite, t!("a geração demorou demais"));
         tokio::time::sleep(Duration::from_secs(if cfg!(test) { 0 } else { 3 })).await;
         let s = l.json(http.get(situacao.clone())).await?;
         if let Some(e) = s.get("error").filter(|e| !e.is_null()) {
@@ -359,14 +360,14 @@ async fn fila_da_fal(http: &reqwest::Client, l: &Ligacao, modelo: &str, corpo: &
         match s["status"].as_str() {
             Some("COMPLETED") => return l.json(http.get(resposta)).await,
             Some("IN_QUEUE" | "IN_PROGRESS") => {}
-            _ => bail!("situação desconhecida na fal.ai: {}", s["status"]),
+            _ => bail!(tf!("situação desconhecida na fal.ai: {}", s["status"])),
         }
     }
 }
 
 /// Os modelos de imagem do provedor, como (id, nome).
 pub async fn listar(l: &Ligacao) -> Result<Vec<(String, String)>> {
-    ensure!(!matches!(l.provedor.as_str(), "" | "fal"), "escreva o nome do modelo conforme a documentação do servidor");
+    ensure!(!matches!(l.provedor.as_str(), "" | "fal"), t!("escreva o nome do modelo conforme a documentação do servidor"));
     let rota = if l.provedor == "openrouter" { "images/models" } else { "models" };
     let http = cliente()?;
     let (mut saida, mut pagina) = (Vec::new(), None::<String>);
@@ -376,7 +377,7 @@ pub async fn listar(l: &Ligacao) -> Result<Vec<(String, String)>> {
             req = req.query(&[("pageToken", p)]);
         }
         let v = l.json(req).await?;
-        for m in v.get("data").or_else(|| v.get("models")).and_then(Value::as_array).context("lista de modelos inválida")? {
+        for m in v.get("data").or_else(|| v.get("models")).and_then(Value::as_array).context(t!("lista de modelos inválida"))? {
             let id = m["id"].as_str().or(m["name"].as_str()).unwrap_or("").trim_start_matches("models/");
             let serve = match l.provedor.as_str() {
                 "openrouter" => true,

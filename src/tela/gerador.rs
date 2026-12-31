@@ -10,6 +10,7 @@ use super::*;
 use crate::agente::{gerador, mensagem};
 use crate::models::ChatMessage;
 use crate::provedor::imagem::{self, Gerador, PROVEDORES, Servidor, endereco_padrao};
+use crate::lingua::{t, tf};
 use tokio::sync::Notify;
 
 /// Alguns provedores listam muitos modelos.
@@ -53,15 +54,15 @@ impl Tela {
         let Some(s) = self.sessoes.get(self.atual) else { return };
         let (id, prompt) = (s.id.clone(), self.rascunho.trim().to_string());
         if self.turnos.contains_key(&id) {
-            return self.aviso = "Espere o turno terminar ou clique em Parar.".into();
+            return self.aviso = t!("Espere o turno terminar ou clique em Parar.").into();
         }
         if prompt.is_empty() {
-            return self.aviso = "Descreva a imagem que quer gerar ou editar.".into();
+            return self.aviso = t!("Descreva a imagem que quer gerar ou editar.").into();
         }
         let Some(imagens) = self.referencias() else { return };
         let pedido = ChatMessage { images: imagens.clone(), ..mensagem(gerador::PEDIDO, prompt.clone()) };
         if let Err(e) = self.banco.acrescentar(&id, &pedido).and_then(|_| self.banco.nomear(&id, &prompt)) {
-            return self.aviso = format!("Não consegui gravar: {e:#}");
+            return self.aviso = tf!("Não consegui gravar: {e:#}");
         }
         self.rascunho.clear();
         self.anexos.clear();
@@ -71,7 +72,7 @@ impl Tela {
         self.no_fim = true;
         self.entrou(&id);
         let parar = Arc::new(Notify::new());
-        self.turnos.insert(id.clone(), Turno::novo(parar.clone(), "Gerando imagem…"));
+        self.turnos.insert(id.clone(), Turno::novo(parar.clone(), t!("Gerando imagem…")));
         let avisar = self.avisar(&id, cx);
         self.fios.spawn(gerador::direto(self.amb.clone(), id, prompt, imagens, avisar, parar));
     }
@@ -134,14 +135,14 @@ impl Tela {
             use anyhow::{Context, ensure};
             a.g.parameters = match a.parametros.trim() {
                 "" => serde_json::Value::Null,
-                t => serde_json::from_str(t).context("os parâmetros adicionais precisam ser um objeto JSON")?,
+                t => serde_json::from_str(t).context(t!("os parâmetros adicionais precisam ser um objeto JSON"))?,
             };
             imagem::juntar_parametros(&mut serde_json::json!({}), &a.g.parameters)?;
             if a.g.provider.is_empty() {
-                ensure!(a.g.base_url.starts_with("http://") || a.g.base_url.starts_with("https://"), "escreva o endereço do gerador, começando com http:// ou https://");
+                ensure!(a.g.base_url.starts_with("http://") || a.g.base_url.starts_with("https://"), t!("escreva o endereço do gerador, começando com http:// ou https://"));
             } else {
-                ensure!(!exige_modelo || !a.g.model.is_empty(), "escolha ou escreva o modelo de imagem");
-                ensure!(a.g.provider != "openrouter" || !a.g.connection_id.is_empty(), "adicione o OpenRouter na aba Conexões antes de usá-lo aqui");
+                ensure!(!exige_modelo || !a.g.model.is_empty(), t!("escolha ou escreva o modelo de imagem"));
+                ensure!(a.g.provider != "openrouter" || !a.g.connection_id.is_empty(), t!("adicione o OpenRouter na aba Conexões antes de usá-lo aqui"));
             }
             if a.g.connection_id.is_empty() && !a.chave.trim().is_empty() {
                 a.g.guardar_chave(a.chave.trim())?;
@@ -151,7 +152,7 @@ impl Tela {
             Ok(())
         })();
         if let Err(e) = r {
-            self.aviso = format!("Não salvei: {e:#}.");
+            self.aviso = tf!("Não salvei: {e:#}.");
             return false;
         }
         // só para listar os modelos: ainda não é uma escolha
@@ -166,11 +167,11 @@ impl Tela {
         match self.banco.guardar_gerador(&g) {
             Ok(()) => {
                 self.gerador = g;
-                self.aviso = "Gerador salvo.".into();
+                self.aviso = t!("Gerador salvo.").into();
                 true
             }
             Err(e) => {
-                self.aviso = format!("Não consegui salvar: {e:#}");
+                self.aviso = tf!("Não consegui salvar: {e:#}");
                 false
             }
         }
@@ -180,7 +181,7 @@ impl Tela {
         if self.usar_gerador(Gerador::default()) {
             self.imagem_direta = false;
             self.abrir_gerador(cx);
-            self.aviso = "Gerador desligado. As chaves continuam no cofre do sistema.".into();
+            self.aviso = t!("Gerador desligado. As chaves continuam no cofre do sistema.").into();
         }
         cx.notify();
     }
@@ -223,8 +224,8 @@ impl Tela {
             let l = tokio::task::spawn_blocking(move || g.ligar(&conexoes)).await??;
             imagem::listar(&l).await
         };
-        self.no_painel("Buscando os modelos…".into(), trabalho, |t, lista| {
-            t.form.gerador.situacao = if lista.is_empty() { "Nenhum modelo de imagem encontrado: escreva o nome.".into() } else { format!("{} modelos", lista.len()) };
+        self.no_painel(t!("Buscando os modelos…").into(), trabalho, |t, lista| {
+            t.form.gerador.situacao = if lista.is_empty() { t!("Nenhum modelo de imagem encontrado: escreva o nome.").into() } else { tf!("{} modelos", lista.len()) };
             t.form.gerador.modelos = lista;
         }, cx);
     }
@@ -241,9 +242,9 @@ impl Tela {
             let uri = crate::anexos::reduzida(&imagens[0])?;
             Ok(anexos::miniaturas(&amb, &[uri]).pop())
         };
-        self.no_painel("Gerando uma imagem de teste…".into(), trabalho, |t, m| {
+        self.no_painel(t!("Gerando uma imagem de teste…").into(), trabalho, |t, m| {
             t.form.gerador.teste = m;
-            t.form.gerador.situacao = "Funcionou. Imagem de teste:".into();
+            t.form.gerador.situacao = t!("Funcionou. Imagem de teste:").into();
         }, cx);
     }
 
@@ -254,10 +255,10 @@ impl Tela {
         let porta = a.porta.trim().parse::<u16>().ok().filter(|p| *p > 0);
         let pasta = match fila::caminho(&a.pasta) {
             Ok(p) if p.is_dir() => p,
-            _ => return self.aviso = "Escolha a pasta do servidor, onde fica o server.py.".into(),
+            _ => return self.aviso = t!("Escolha a pasta do servidor, onde fica o server.py.").into(),
         };
         let (false, false, Some(port)) = (nome.is_empty(), a.pipeline.trim().is_empty(), porta) else {
-            return self.aviso = "Preencha o nome, o modelo e a porta (de 1 a 65535).".into();
+            return self.aviso = t!("Preencha o nome, o modelo e a porta (de 1 a 65535).").into();
         };
         let s = Servidor {
             id: uuid::Uuid::new_v4().to_string(),
@@ -272,7 +273,7 @@ impl Tela {
         if self.guardar_servidores(todos) {
             let a = &mut self.form.gerador;
             (a.nome, a.pasta, a.caminho) = Default::default();
-            self.aviso = "Servidor adicionado. Use Iniciar para gerar com ele.".into();
+            self.aviso = t!("Servidor adicionado. Use Iniciar para gerar com ele.").into();
         }
     }
 
@@ -283,7 +284,7 @@ impl Tela {
                 true
             }
             Err(e) => {
-                self.aviso = format!("Não consegui salvar: {e:#}");
+                self.aviso = tf!("Não consegui salvar: {e:#}");
                 false
             }
         }
@@ -296,10 +297,10 @@ impl Tela {
         self.form.gerador.teste = None;
         let (amb, servidor) = (self.amb.clone(), s.clone());
         let trabalho = async move { amb.servidores.iniciar(&servidor, &gerador::registro(&amb.pasta, &servidor.id)).await };
-        self.no_painel(format!("Iniciando {}…", s.label), trabalho, move |t, ()| {
+        self.no_painel(tf!("Iniciando {}…", s.label), trabalho, move |t, ()| {
             let g = Gerador { base_url: format!("http://127.0.0.1:{}/v1", s.port), servidor: s.id, ..Default::default() };
             if t.usar_gerador(g.clone()) {
-                t.aviso = format!("{} está rodando e é o gerador em uso.", s.label);
+                t.aviso = tf!("{} está rodando e é o gerador em uso.", s.label);
                 t.form.gerador.g = g;
                 t.form.gerador.parametros.clear();
             }
@@ -320,7 +321,7 @@ impl Tela {
         if self.guardar_servidores(todos) && self.gerador.servidor == s.id && self.usar_gerador(Gerador::default()) {
             self.imagem_direta = false;
             self.form.gerador.g = Gerador::default();
-            self.aviso = "Servidor removido. Ele era o gerador em uso: escolha outro.".into();
+            self.aviso = t!("Servidor removido. Ele era o gerador em uso: escolha outro.").into();
         }
     }
 
@@ -328,8 +329,8 @@ impl Tela {
     pub(super) fn faixa_da_imagem(&self, cx: &mut Context<Self>) -> Option<Div> {
         self.imagem_direta.then(|| {
             div().id("imagem-direta").flex().items_center().gap_2().pb_1().style("font-size: 13px; color: var(--suave)")
-                .child(div().flex_1().min_w(px(0.0)).style("white-space: nowrap; overflow: hidden; text-overflow: ellipsis").child(format!("Imagem direta  ·  {}", self.gerador.nome(&self.servidores))))
-                .child(div().id("imagem-sair").attr("role", "button").attr("aria-label", "Voltar a enviar ao modelo").cursor_pointer().style("border-radius: 6px; padding: 2px 7px; font-size: 16px; user-select: none").child("×").on_click(cx.listener(|t, _, _, cx| t.alternar_imagem(cx))))
+                .child(div().flex_1().min_w(px(0.0)).style("white-space: nowrap; overflow: hidden; text-overflow: ellipsis").child(tf!("Imagem direta  ·  {}", self.gerador.nome(&self.servidores))))
+                .child(div().id("imagem-sair").attr("role", "button").attr("aria-label", t!("Voltar a enviar ao modelo")).cursor_pointer().style("border-radius: 6px; padding: 2px 7px; font-size: 16px; user-select: none").child("×").on_click(cx.listener(|t, _, _, cx| t.alternar_imagem(cx))))
         })
     }
 
@@ -338,33 +339,33 @@ impl Tela {
         let local = a.g.provider.is_empty();
         let mut provedores = div().flex().flex_wrap().gap_3();
         for (id, nome, _) in PROVEDORES {
-            provedores = provedores.child(escolha(format!("gerador-{id}"), nome, id == a.g.provider).on_click(cx.listener(move |t, _, _, cx| t.escolher_provedor(id, cx))));
+            provedores = provedores.child(escolha(format!("gerador-{id}"), nome.t(), id == a.g.provider).on_click(cx.listener(move |t, _, _, cx| t.escolher_provedor(id, cx))));
         }
-        let mut corpo = coluna().child(titulo("Gerador de imagem"))
-            .child(nota("Com um gerador configurado, o modelo pode criar imagens quando você pedir. Você também pode enviar o texto direto ao gerador, com imagens anexadas para editar."))
+        let mut corpo = coluna().child(titulo(t!("Gerador de imagem")))
+            .child(nota(t!("Com um gerador configurado, o modelo pode criar imagens quando você pedir. Você também pode enviar o texto direto ao gerador, com imagens anexadas para editar.")))
             .children(self.gerador.configurado().then(|| {
-                let nome = if self.imagem_direta { "Voltar a enviar ao modelo" } else { "Enviar direto ao gerador" };
-                botao().id("imagem").style("border-color: var(--acento); color: var(--acento)").child(nome).on_click(cx.listener(|t, _, _, cx| t.alternar_imagem(cx)))
+                let nome = if self.imagem_direta { t!("Voltar a enviar ao modelo") } else { t!("Enviar direto ao gerador") };
+                botao().id(t!("imagem")).style("border-color: var(--acento); color: var(--acento)").child(nome).on_click(cx.listener(|t, _, _, cx| t.alternar_imagem(cx)))
             }))
-            .child(rotulado("Onde gerar", provedores));
+            .child(rotulado(t!("Onde gerar"), provedores));
         let chave = |cx: &mut Context<Self>, rotulo: &str| campo_de_chave("gerador-chave", rotulo, &a.chave, a.guardada, cx, |f| &mut f.gerador.chave);
         if local {
             corpo = corpo
                 .child(div().flex().items_center().gap_3()
-                    .child(div().flex_1().min_w(px(0.0)).child(nota("Um servidor que responda em /images/generations, no formato da OpenAI. Para o app ligar um seu, use a aba Servidores.")))
-                    .child(botao().id("gerador-servidores").child("Abrir Servidores").on_click(cx.listener(|t, _, _, cx| t.mostrar_aba(Painel::Servidores, cx)))))
+                    .child(div().flex_1().min_w(px(0.0)).child(nota(t!("Um servidor que responda em /images/generations, no formato da OpenAI. Para o app ligar um seu, use a aba Servidores."))))
+                    .child(botao().id("gerador-servidores").child(t!("Abrir Servidores")).on_click(cx.listener(|t, _, _, cx| t.mostrar_aba(Painel::Servidores, cx)))))
                 .child(div().flex().gap_3()
-                    .child(campo("gerador-url", "Endereço (ex.: http://127.0.0.1:8000/v1)", &a.g.base_url, false, cx, |f| {
+                    .child(campo("gerador-url", t!("Endereço (ex.: http://127.0.0.1:8000/v1)"), &a.g.base_url, false, cx, |f| {
                         // outro endereço não é mais o servidor que o app liga
                         f.gerador.g.servidor.clear();
                         &mut f.gerador.g.base_url
                     }))
-                    .child(campo("gerador-modelo", "Modelo (só se o servidor exigir)", &a.g.model, false, cx, |f| &mut f.gerador.g.model)))
-                .child(div().flex().child(chave(cx, "Chave de API (opcional)")));
+                    .child(campo("gerador-modelo", t!("Modelo (só se o servidor exigir)"), &a.g.model, false, cx, |f| &mut f.gerador.g.model)))
+                .child(div().flex().child(chave(cx, t!("Chave de API (opcional)"))));
         } else {
             let mut conexoes = div().flex().flex_wrap().gap_3();
             if a.g.provider != "openrouter" {
-                conexoes = conexoes.child(escolha("gerador-chave-propria".into(), "Chave só para imagens", a.g.connection_id.is_empty()).on_click(cx.listener(|t, _, _, cx| {
+                conexoes = conexoes.child(escolha("gerador-chave-propria".into(), t!("Chave só para imagens"), a.g.connection_id.is_empty()).on_click(cx.listener(|t, _, _, cx| {
                     t.form.gerador.g.connection_id.clear();
                     cx.notify();
                 })));
@@ -373,21 +374,21 @@ impl Tela {
             let ha_escolha = !existentes.is_empty();
             for (i, c) in existentes.into_iter().enumerate() {
                 let id = endereco_da_conexao(c);
-                conexoes = conexoes.child(escolha(format!("gerador-conexao{i}"), &format!("Chave da conexão {}", c.nome), id == a.g.connection_id).on_click(cx.listener(move |t, _, _, cx| {
+                conexoes = conexoes.child(escolha(format!("gerador-conexao{i}"), &tf!("Chave da conexão {}", c.nome), id == a.g.connection_id).on_click(cx.listener(move |t, _, _, cx| {
                     t.form.gerador.g.connection_id.clone_from(&id);
                     cx.notify();
                 })));
             }
             // com uma opção só não há o que escolher
             if ha_escolha {
-                corpo = corpo.child(rotulado("Qual chave usar", conexoes));
+                corpo = corpo.child(rotulado(t!("Qual chave usar"), conexoes));
             }
             if a.g.connection_id.is_empty() && a.g.provider != "openrouter" {
-                corpo = corpo.child(div().flex().child(chave(cx, "Chave de API")));
+                corpo = corpo.child(div().flex().child(chave(cx, t!("Chave de API"))));
             }
-            let mut linha = div().flex().gap_3().items_end().child(campo("gerador-modelo", "Modelo", &a.g.model, false, cx, |f| &mut f.gerador.g.model));
+            let mut linha = div().flex().gap_3().items_end().child(campo("gerador-modelo", t!("Modelo"), &a.g.model, false, cx, |f| &mut f.gerador.g.model));
             if a.g.provider != "fal" {
-                linha = linha.child(botao().id("gerador-listar").child("Buscar modelos").on_click(cx.listener(|t, _, _, cx| t.listar_modelos_de_imagem(cx))));
+                linha = linha.child(botao().id("gerador-listar").child(t!("Buscar modelos")).on_click(cx.listener(|t, _, _, cx| t.listar_modelos_de_imagem(cx))));
             }
             corpo = corpo.child(linha);
             for (i, (id, nome)) in a.modelos.iter().filter(|m| a.g.model.is_empty() || a.modelos.iter().any(|x| x.0 == a.g.model) || m.0.contains(&a.g.model)).take(MAX_LISTADOS).enumerate() {
@@ -399,7 +400,7 @@ impl Tela {
                     cx.notify();
                 })));
             }
-            corpo = corpo.child(nota("Parâmetros adicionais, em JSON, conforme a documentação do modelo (opcional). Ex.: {\"quality\": \"high\"}"))
+            corpo = corpo.child(nota(t!("Parâmetros adicionais, em JSON, conforme a documentação do modelo (opcional). Ex.: {\"quality\": \"high\"}")))
                 .child(div().h(px(84.0)).flex().flex_col().style("border: 1px solid var(--botao-borda); border-radius: 8px; background-color: var(--campo); padding: 4px").child(
                     textarea().id("gerador-parametros").attr("styled", "false").w_full().flex_1().min_h(px(0.0))
                         .style("field-sizing: content; border-style: none; background-color: var(--campo); color: var(--texto); font-family: system-ui").value(a.parametros.clone())
@@ -407,12 +408,12 @@ impl Tela {
                 ));
         }
         let mut acoes = div().flex().flex_wrap().gap_3()
-            .child(principal().id("gerador-salvar").child("Salvar").on_click(cx.listener(|t, _, _, cx| {
+            .child(principal().id("gerador-salvar").child(t!("Salvar")).on_click(cx.listener(|t, _, _, cx| {
                 t.salvar_gerador(true, cx);
             })))
-            .child(botao().id("gerador-testar").child(if local { "Testar" } else { "Testar (gera uma imagem paga)" }).on_click(cx.listener(|t, _, _, cx| t.testar_gerador(cx))));
+            .child(botao().id("gerador-testar").child(if local { t!("Testar") } else { t!("Testar (gera uma imagem paga)") }).on_click(cx.listener(|t, _, _, cx| t.testar_gerador(cx))));
         if self.gerador.configurado() {
-            acoes = acoes.child(botao().id("gerador-desligar").child("Desligar").on_click(cx.listener(|t, _, _, cx| t.desligar_gerador(cx))));
+            acoes = acoes.child(botao().id("gerador-desligar").child(t!("Desligar")).on_click(cx.listener(|t, _, _, cx| t.desligar_gerador(cx))));
         }
         corpo = corpo.child(acoes);
         if !a.situacao.is_empty() {
@@ -423,31 +424,31 @@ impl Tela {
 
     pub(super) fn painel_servidores(&self, cx: &mut Context<Self>) -> Div {
         let a = &self.form.gerador;
-        let mut corpo = coluna().child(titulo("Servidores de imagem nesta máquina"))
-            .child(nota("Um projeto Python seu, com um server.py. O app o liga quando precisa, com o comando uv, e o desliga ao fechar. O que você iniciar passa a ser o gerador em uso."));
+        let mut corpo = coluna().child(titulo(t!("Servidores de imagem nesta máquina")))
+            .child(nota(t!("Um projeto Python seu, com um server.py. O app o liga quando precisa, com o comando uv, e o desliga ao fechar. O que você iniciar passa a ser o gerador em uso.")));
         if self.servidores.is_empty() {
-            corpo = corpo.child(nota("Nenhum servidor ainda."));
+            corpo = corpo.child(nota(t!("Nenhum servidor ainda.")));
         }
         for (i, s) in self.servidores.iter().enumerate() {
             let rodando = self.amb.servidores.rodando(&s.id);
             let em_uso = self.gerador.servidor == s.id;
             let estado = match (rodando, em_uso) {
-                (true, true) => "rodando, em uso",
-                (true, false) => "rodando",
-                (false, true) => "parado, em uso: liga ao gerar",
-                _ => "parado",
+                (true, true) => t!("rodando, em uso"),
+                (true, false) => t!("rodando"),
+                (false, true) => t!("parado, em uso: liga ao gerar"),
+                _ => t!("parado"),
             };
             let mut botoes = div().flex().flex_shrink_0().gap_3();
             if !rodando || !em_uso {
-                botoes = botoes.child(botao().id(format!("servidor-iniciar{i}")).child(if rodando { "Usar" } else { "Iniciar" }).on_click(cx.listener(move |t, _, _, cx| t.iniciar_servidor(i, cx))));
+                botoes = botoes.child(botao().id(format!("servidor-iniciar{i}")).child(if rodando { t!("Usar") } else { t!("Iniciar") }).on_click(cx.listener(move |t, _, _, cx| t.iniciar_servidor(i, cx))));
             }
             if rodando {
-                botoes = botoes.child(botao().id(format!("servidor-parar{i}")).child("Parar").on_click(cx.listener(move |t, _, _, cx| t.parar_servidor(i, cx))));
+                botoes = botoes.child(botao().id(format!("servidor-parar{i}")).child(t!("Parar")).on_click(cx.listener(move |t, _, _, cx| t.parar_servidor(i, cx))));
             }
-            botoes = botoes.child(botao().id(format!("servidor-remover{i}")).child("Remover").on_click(cx.listener(move |t, _, _, cx| t.remover_servidor(i, cx))));
+            botoes = botoes.child(botao().id(format!("servidor-remover{i}")).child(t!("Remover")).on_click(cx.listener(move |t, _, _, cx| t.remover_servidor(i, cx))));
             corpo = corpo.child(
                 div().flex().items_center().gap_3().style("background-color: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; padding: 12px 16px")
-                    .child(div().flex_1().min_w(px(0.0)).child(format!("{}  ·  {estado}", s.label)).child(nota(&format!("{} · {} · porta {}", s.model_pipeline, s.working_dir, s.port))))
+                    .child(div().flex_1().min_w(px(0.0)).child(format!("{}  ·  {estado}", s.label)).child(nota(&tf!("{} · {} · porta {}", s.model_pipeline, s.working_dir, s.port))))
                     .child(botoes),
             );
         }
@@ -456,17 +457,17 @@ impl Tela {
             corpo = corpo.child(div().id("servidor-situacao").style("white-space: pre-wrap; overflow-wrap: anywhere").child(a.situacao.clone()));
         }
         corpo
-            .child(titulo("Adicionar servidor"))
+            .child(titulo(t!("Adicionar servidor")))
             .child(div().flex().gap_3()
-                .child(campo("servidor-nome", "Nome", &a.nome, false, cx, |f| &mut f.gerador.nome))
-                .child(campo("servidor-pipeline", "Modelo (ex.: qwen-image)", &a.pipeline, false, cx, |f| &mut f.gerador.pipeline))
-                .child(campo("servidor-porta", "Porta", &a.porta, false, cx, |f| &mut f.gerador.porta)))
+                .child(campo("servidor-nome", t!("Nome"), &a.nome, false, cx, |f| &mut f.gerador.nome))
+                .child(campo("servidor-pipeline", t!("Modelo (ex.: qwen-image)"), &a.pipeline, false, cx, |f| &mut f.gerador.pipeline))
+                .child(campo("servidor-porta", t!("Porta"), &a.porta, false, cx, |f| &mut f.gerador.porta)))
             .child(div().flex().gap_3().items_end()
-                .child(campo("servidor-pasta", "Pasta do server.py", &a.pasta, false, cx, |f| &mut f.gerador.pasta))
-                .child(botao().id("servidor-escolher").child("Escolher pasta…").on_click(cx.listener(|t, _, _, cx| t.escolher(Alvo::Servidor, cx)))))
+                .child(campo("servidor-pasta", t!("Pasta do server.py"), &a.pasta, false, cx, |f| &mut f.gerador.pasta))
+                .child(botao().id("servidor-escolher").child(t!("Escolher pasta…")).on_click(cx.listener(|t, _, _, cx| t.escolher(Alvo::Servidor, cx)))))
             .child(div().flex().gap_3().items_end()
-                .child(campo("servidor-caminho", "Caminho ou repositório do modelo (vazio = padrão do servidor)", &a.caminho, false, cx, |f| &mut f.gerador.caminho))
-                .child(principal().id("servidor-adicionar").child("Adicionar servidor").on_click(cx.listener(|t, _, _, cx| t.adicionar_servidor(cx)))))
+                .child(campo("servidor-caminho", t!("Caminho ou repositório do modelo (vazio = padrão do servidor)"), &a.caminho, false, cx, |f| &mut f.gerador.caminho))
+                .child(principal().id("servidor-adicionar").child(t!("Adicionar servidor")).on_click(cx.listener(|t, _, _, cx| t.adicionar_servidor(cx)))))
     }
 
     pub(super) fn escolheu_servidor(&mut self, pasta: &PathBuf) {

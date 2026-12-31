@@ -5,6 +5,7 @@
 use super::ajustes::desenho;
 use super::paineis::{botao, nota};
 use super::*;
+use crate::lingua::{t, tf};
 
 /// Quanto o ponteiro anda até um clique virar arrasto.
 const FOLGA: f32 = 6.0;
@@ -108,9 +109,9 @@ impl Tela {
     pub(super) fn titulo_da_lista(&self, cx: &mut Context<Self>) -> Div {
         let sobre = rgb(self.tema.cor("ativo"));
         div().id("sessoes-titulo").flex().items_center().style("padding: 10px 2px 4px 8px; color: var(--suave); font-size: 12px; font-weight: 600")
-            .child(div().flex_1().child(format!("SESSÕES ({})", self.sessoes.len())))
-            .child(div().id("nova-pasta").attr("role", "button").attr("title", "Criar uma pasta para organizar as sessões").cursor_pointer().hover(move |s| s.bg(sobre))
-                .style("border-radius: 6px; padding: 4px 8px; font-size: 13px; user-select: none").child("+ Pasta")
+            .child(div().flex_1().child(tf!("SESSÕES ({})", self.sessoes.len())))
+            .child(div().id("nova-pasta").attr("role", "button").attr("title", t!("Criar uma pasta para organizar as sessões")).cursor_pointer().hover(move |s| s.bg(sobre))
+                .style("border-radius: 6px; padding: 4px 8px; font-size: 13px; user-select: none").child(t!("+ Pasta"))
                 .on_click(cx.listener(|t, e: &ClickEvent, _, cx| t.abrir_menu(&e.up.position, Passo::Criar { mae: None, sessao: None }, cx))))
     }
 
@@ -131,14 +132,14 @@ impl Tela {
             .style(format!("scrollbar-width: thin; border: 1px solid {}; border-radius: 8px", if alvo == Some(None) { "var(--acento)" } else { "transparent" }));
         for item in self.itens() {
             lista = lista.child(match item {
-                Item::Vazio(nivel, i) => div().id(format!("vazia{i}")).flex_shrink_0().style(format!("padding: 3px 8px 5px {}px; font-size: 13px; color: var(--suave)", 8 + nivel * 16)).child("Vazia"),
+                Item::Vazio(nivel, i) => div().id(format!("vazia{i}")).flex_shrink_0().style(format!("padding: 3px 8px 5px {}px; font-size: 13px; color: var(--suave)", 8 + nivel * 16)).child(t!("Vazia")),
                 Item::Sessao(nivel, i) => {
                     let s = &self.sessoes[i];
                     let (id, no_menu, na_mao) = (s.id.clone(), s.id.clone(), (s.id.clone(), s.titulo.clone()));
                     linha(format!("sessao{i}"), nivel, i == self.atual)
                         .child(nome(&s.titulo))
                         .children(self.turnos.contains_key(&s.id).then(ponto))
-                        .child(mais(format!("sessao-mais{i}"), "Opções da sessão").on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
+                        .child(mais(format!("sessao-mais{i}"), t!("Opções da sessão")).on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             t.abrir_menu(&e.up.position, Passo::Sessao(id.clone()), cx);
                         })))
@@ -170,7 +171,7 @@ impl Tela {
                         .child(nome(&g.nome))
                         .children(trabalhando.then(ponto))
                         .child(div().flex_shrink_0().style("color: var(--suave); font-size: 12px").child(quantas.to_string()))
-                        .child(mais(format!("grupo-mais{i}"), "Opções da pasta").on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
+                        .child(mais(format!("grupo-mais{i}"), t!("Opções da pasta")).on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             t.abrir_menu(&e.up.position, Passo::Grupo(no_menu.clone()), cx);
                         })))
@@ -189,7 +190,7 @@ impl Tela {
     fn organizou(&mut self, r: Result<()>, cx: &mut Context<Self>) {
         match r {
             Ok(()) => self.recarregar_sessoes(),
-            Err(e) => self.aviso = format!("Não consegui mudar a lista: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui mudar a lista: {e:#}"),
         }
         cx.notify();
     }
@@ -204,11 +205,11 @@ impl Tela {
         cx.notify();
         // um turno pode ter começado com a pergunta aberta
         if self.turnos.contains_key(id) {
-            return self.aviso = "Não excluí: o agente começou a trabalhar nessa sessão.".into();
+            return self.aviso = t!("Não excluí: o agente começou a trabalhar nessa sessão.").into();
         }
         let Some(i) = self.sessoes.iter().position(|s| s.id == id) else { return };
         if let Err(e) = self.banco.excluir_sessao(id) {
-            return self.aviso = format!("Não consegui excluir a sessão: {e:#}");
+            return self.aviso = tf!("Não consegui excluir a sessão: {e:#}");
         }
         let (amb, dela) = (self.amb.clone(), id.to_string());
         self.fios.spawn_blocking(move || {
@@ -308,9 +309,9 @@ impl Tela {
     pub(super) fn etiqueta_do_arrasto(&self) -> Option<Div> {
         let l = self.levando.as_ref().filter(|l| l.andou)?;
         let destino = match &l.alvo {
-            None => "Solte sobre uma pasta".to_string(),
-            Some(None) => "Fora das pastas".to_string(),
-            Some(Some(g)) => format!("Para {}", self.grupo(g).map_or("a pasta", |g| &g.nome)),
+            None => t!("Solte sobre uma pasta").to_string(),
+            Some(None) => t!("Fora das pastas").to_string(),
+            Some(Some(g)) => tf!("Para {}", self.grupo(g).map_or(t!("a pasta"), |g| &g.nome)),
         };
         let corta = "white-space: nowrap; overflow: hidden; text-overflow: ellipsis";
         Some(div().id("arrasto-sessao").absolute().left(px(l.em.0 + 14.0)).top(px(l.em.1 + 12.0)).max_w(px(240.0))
@@ -418,7 +419,7 @@ impl Tela {
         let titulo = |texto: String| div().flex_shrink_0().style("padding: 6px 12px 8px; font-weight: 600; overflow-wrap: anywhere").child(texto);
         let risco = || div().flex_shrink_0().h(px(1.0)).style("background-color: var(--borda); margin: 5px 8px");
         let ir = |texto: &str, id: &str, passo: Passo, cx: &mut Context<Self>| opcao(id.to_string(), texto, 0).on_click(cx.listener(move |t, _, _, cx| t.passo(passo.clone(), cx)));
-        let cancelar = |cx: &mut Context<Self>| botao().id("menu-cancelar").child("Cancelar").on_click(cx.listener(|t, _, _, cx| t.fechar_menu(cx)));
+        let cancelar = |cx: &mut Context<Self>| botao().id("menu-cancelar").child(t!("Cancelar")).on_click(cx.listener(|t, _, _, cx| t.fechar_menu(cx)));
 
         let mut caixa = div().flex().flex_col();
         let altura; // a que o menu deve ter, para não passar do fim da janela
@@ -429,37 +430,37 @@ impl Tela {
                 let novo = id.clone();
                 altura = 200.0;
                 caixa = caixa.child(titulo(g.nome.clone()))
-                    .child(opcao("grupo-sessao".into(), "Nova sessão aqui", 0).on_click(cx.listener(move |t, _, _, cx| {
+                    .child(opcao("grupo-sessao".into(), t!("Nova sessão aqui"), 0).on_click(cx.listener(move |t, _, _, cx| {
                         t.menu = None;
                         t.abrir_nova_sessao(cx);
                         t.form.grupo = Some(novo.clone());
                     })))
-                    .children(raiz.then(|| ir("Nova subpasta…", "grupo-sub", Passo::Criar { mae: Some(id.clone()), sessao: None }, cx)))
-                    .child(ir("Renomear…", "grupo-renomear", Passo::Renomear(id.clone()), cx))
-                    .child(ir("Excluir…", "grupo-excluir", Passo::Excluir(id.clone()), cx).style("color: var(--vermelho)"));
+                    .children(raiz.then(|| ir(t!("Nova subpasta…"), "grupo-sub", Passo::Criar { mae: Some(id.clone()), sessao: None }, cx)))
+                    .child(ir(t!("Renomear…"), "grupo-renomear", Passo::Renomear(id.clone()), cx))
+                    .child(ir(t!("Excluir…"), "grupo-excluir", Passo::Excluir(id.clone()), cx).style("color: var(--vermelho)"));
             }
             Passo::Sessao(id) => {
                 let s = self.sessoes.iter().find(|s| s.id == *id)?;
                 altura = 170.0;
                 caixa = caixa.child(titulo(s.titulo.clone()).style("white-space: nowrap; overflow: hidden; text-overflow: ellipsis"))
-                    .child(ir("Mover para…", "sessao-mover", Passo::Mover(id.clone()), cx))
-                    .child(ir("Renomear…", "sessao-renomear", Passo::RenomearSessao(id.clone()), cx))
-                    .child(ir("Excluir…", "sessao-excluir", Passo::ExcluirSessao(id.clone()), cx).style("color: var(--vermelho)"));
+                    .child(ir(t!("Mover para…"), "sessao-mover", Passo::Mover(id.clone()), cx))
+                    .child(ir(t!("Renomear…"), "sessao-renomear", Passo::RenomearSessao(id.clone()), cx))
+                    .child(ir(t!("Excluir…"), "sessao-excluir", Passo::ExcluirSessao(id.clone()), cx).style("color: var(--vermelho)"));
             }
             Passo::ExcluirSessao(id) => {
                 let (s, id) = (self.sessoes.iter().find(|s| s.id == *id)?, id.clone());
                 altura = 240.0 + 20.0 * (s.titulo.chars().count() / 28) as f32;
-                caixa = caixa.child(titulo(format!("Excluir a sessão “{}”?", s.titulo)));
+                caixa = caixa.child(titulo(tf!("Excluir a sessão “{}”?", s.titulo)));
                 let botoes = div().flex().gap_2().style("padding: 0 12px 8px");
                 caixa = if self.turnos.contains_key(&id) {
-                    caixa.child(div().style("padding: 0 12px 12px").child(nota("O agente está trabalhando nela. Espere terminar ou aperte Parar antes de excluir."))).child(botoes.child(cancelar(cx)))
+                    caixa.child(div().style("padding: 0 12px 12px").child(nota(t!("O agente está trabalhando nela. Espere terminar ou aperte Parar antes de excluir.")))).child(botoes.child(cancelar(cx)))
                 } else {
-                    let mut texto = "A conversa inteira é apagada, e não dá para desfazer. Os arquivos das suas pastas ficam como estão.".to_string();
+                    let mut texto = t!("A conversa inteira é apagada, e não dá para desfazer. Os arquivos das suas pastas ficam como estão.").to_string();
                     if self.amb.trabalhos.rodando(&id) {
-                        texto.push_str(" Os comandos dela em segundo plano são encerrados.");
+                        texto.push_str(t!(" Os comandos dela em segundo plano são encerrados."));
                     }
                     caixa.child(div().style("padding: 0 12px 12px").child(nota(&texto))).child(botoes
-                        .child(botao().id("sessao-apagar").style("color: var(--vermelho)").child("Excluir a sessão").on_click(cx.listener(move |t, _, _, cx| t.excluir_sessao(&id, cx))))
+                        .child(botao().id("sessao-apagar").style("color: var(--vermelho)").child(t!("Excluir a sessão")).on_click(cx.listener(move |t, _, _, cx| t.excluir_sessao(&id, cx))))
                         .child(cancelar(cx)))
                 };
             }
@@ -473,7 +474,7 @@ impl Tela {
                     }))
                 };
                 let mut opcoes = div().id("menu-destinos").flex().flex_col().max_h(px(300.0)).overflow_y_scroll().style("scrollbar-width: thin")
-                    .child(destino("mover-raiz".into(), "Fora das pastas", 0, None, cx));
+                    .child(destino("mover-raiz".into(), t!("Fora das pastas"), 0, None, cx));
                 for (i, g) in self.grupos.iter().enumerate().filter(|(_, g)| g.mae.is_none()) {
                     opcoes = opcoes.child(destino(format!("mover{i}"), &g.nome, 0, Some(g.id.clone()), cx));
                     for (j, sub) in self.grupos.iter().enumerate().filter(|(_, s)| s.mae.as_ref() == Some(&g.id)) {
@@ -481,21 +482,21 @@ impl Tela {
                     }
                 }
                 altura = 110.0 + (34.0 * (self.grupos.len() + 1) as f32).min(300.0);
-                caixa = caixa.child(titulo("Mover para".into())).child(opcoes).child(risco())
-                    .child(ir("+ Nova pasta…", "mover-nova", Passo::Criar { mae: None, sessao: Some(id.clone()) }, cx));
+                caixa = caixa.child(titulo(t!("Mover para").into())).child(opcoes).child(risco())
+                    .child(ir(t!("+ Nova pasta…"), "mover-nova", Passo::Criar { mae: None, sessao: Some(id.clone()) }, cx));
             }
             Passo::Criar { .. } | Passo::Renomear(_) | Passo::RenomearSessao(_) => {
                 let (texto, acao) = match &m.passo {
-                    Passo::Renomear(_) => ("Renomear a pasta".to_string(), "Renomear"),
-                    Passo::RenomearSessao(_) => ("Renomear a sessão".to_string(), "Renomear"),
-                    Passo::Criar { mae: Some(mae), .. } => (format!("Nova subpasta em {}", self.grupo(mae)?.nome), "Criar"),
-                    Passo::Criar { sessao: Some(_), .. } => ("Nova pasta para esta sessão".to_string(), "Criar e mover"),
-                    _ => ("Nova pasta".to_string(), "Criar"),
+                    Passo::Renomear(_) => (t!("Renomear a pasta").to_string(), t!("Renomear")),
+                    Passo::RenomearSessao(_) => (t!("Renomear a sessão").to_string(), t!("Renomear")),
+                    Passo::Criar { mae: Some(mae), .. } => (tf!("Nova subpasta em {}", self.grupo(mae)?.nome), t!("Criar")),
+                    Passo::Criar { sessao: Some(_), .. } => (t!("Nova pasta para esta sessão").to_string(), t!("Criar e mover")),
+                    _ => (t!("Nova pasta").to_string(), t!("Criar")),
                 };
                 altura = 170.0;
                 caixa = caixa.child(titulo(texto)).child(div().style("padding: 0 12px 12px").child(
                     // 15,5 px: o BUI ignora o tamanho do campo quando é igual ao do texto em volta
-                    input().id("grupo-nome").attr("styled", "false").attr("aria-label", "Nome").w_full().h(px(38.0))
+                    input().id("grupo-nome").attr("styled", "false").attr("aria-label", t!("Nome")).w_full().h(px(38.0))
                         .style("background-color: var(--campo); color: var(--texto); border: 1px solid var(--botao-borda); border-radius: 8px; font-family: system-ui; font-size: 15.5px; display: block").value(m.nome.clone())
                         .on_input(cx.listener(|t, e: &ChangeEvent, _, cx| {
                             if let Some(m) = &mut t.menu {
@@ -510,10 +511,10 @@ impl Tela {
             Passo::Excluir(id) => {
                 let (g, id) = (self.grupo(id)?, id.clone());
                 altura = 190.0;
-                caixa = caixa.child(titulo(format!("Excluir a pasta {}?", g.nome)))
-                    .child(div().style("padding: 0 12px 12px").child(nota("Nenhuma sessão é apagada: o que está dentro dela vai para fora das pastas.")))
+                caixa = caixa.child(titulo(tf!("Excluir a pasta {}?", g.nome)))
+                    .child(div().style("padding: 0 12px 12px").child(nota(t!("Nenhuma sessão é apagada: o que está dentro dela vai para fora das pastas."))))
                     .child(div().flex().gap_2().style("padding: 0 12px 8px")
-                        .child(botao().id("grupo-apagar").style("color: var(--vermelho)").child("Excluir a pasta").on_click(cx.listener(move |t, _, _, cx| {
+                        .child(botao().id("grupo-apagar").style("color: var(--vermelho)").child(t!("Excluir a pasta")).on_click(cx.listener(move |t, _, _, cx| {
                             t.menu = None;
                             let r = t.banco.excluir_grupo(&id);
                             t.organizou(r, cx);
@@ -534,7 +535,7 @@ impl Tela {
     /// No painel da sessão nova, a pasta em que ela vai ficar.
     pub(super) fn nota_do_grupo(&self) -> Option<Div> {
         let g = self.grupo(self.form.grupo.as_deref()?)?;
-        Some(div().id("grupo-da-nova").style("font-size: 14px; color: var(--acento)").child(format!("Vai ficar na pasta {} da lista de sessões.", g.nome)))
+        Some(div().id("grupo-da-nova").style("font-size: 14px; color: var(--acento)").child(tf!("Vai ficar na pasta {} da lista de sessões.", g.nome)))
     }
 }
 

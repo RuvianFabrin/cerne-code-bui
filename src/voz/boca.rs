@@ -12,6 +12,7 @@ use sherpa_onnx::{GenerationConfig, LinearResampler, OfflineTts, OfflineTtsConfi
 use super::idioma::Idioma;
 use super::som::{self, Fila};
 use super::{Aviso, Avisar};
+use crate::lingua::t;
 
 /// Sem falar por esse tempo, solta a voz (uns 100 MB) e a saída de som.
 const OCIOSA: Duration = Duration::from_secs(60);
@@ -178,16 +179,16 @@ impl Voz {
             rule_fsts: chines.then_some(regras),
             ..Default::default()
         };
-        Ok(Self(OfflineTts::create(&c).context("não consegui carregar a voz; baixe de novo em Configurações, aba Voz")?, idioma))
+        Ok(Self(OfflineTts::create(&c).context(t!("não consegui carregar a voz; baixe de novo em Configurações, aba Voz"))?, idioma))
     }
 
     /// Mono, na taxa pedida.
     pub fn falar(&self, frase: &str, taxa: u32) -> Result<Vec<f32>> {
         // um zero no meio derrubaria o programa: a biblioteca é em C
-        let a = self.0.generate_with_config(&frase.replace('\0', " "), &GenerationConfig::default(), None::<fn(&[f32], f32) -> bool>).context("a voz não respondeu")?;
+        let a = self.0.generate_with_config(&frase.replace('\0', " "), &GenerationConfig::default(), None::<fn(&[f32], f32) -> bool>).context(t!("a voz não respondeu"))?;
         if a.sample_rate() as u32 == taxa {
             return Ok(a.samples().to_vec());
         }
-        Ok(LinearResampler::create(a.sample_rate(), taxa as i32).context("taxa de som não aceita")?.resample(a.samples(), true))
+        Ok(LinearResampler::create(a.sample_rate(), taxa as i32).context(t!("taxa de som não aceita"))?.resample(a.samples(), true))
     }
 }

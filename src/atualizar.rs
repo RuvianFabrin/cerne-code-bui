@@ -11,6 +11,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use semver::Version;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use crate::lingua::{t, tf};
 
 const REPOSITORIO: &str = "RuvianFabrin/cerne-code-bui";
 pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
@@ -168,13 +169,13 @@ fn cliente() -> Result<reqwest::Client> {
 /// A versão publicada mais nova, se for mais nova do que esta. Rascunhos e prévias não contam: o GitHub não os manda aqui.
 pub async fn procurar(origem: &Origem) -> Result<Option<Nova>> {
     let r = cliente()?.get(&origem.api).header("Accept", "application/vnd.github+json").timeout(Duration::from_secs(20)).send().await
-        .map_err(|_| anyhow!("sem resposta do GitHub; confira a internet"))?;
+        .map_err(|_| anyhow!(t!("sem resposta do GitHub; confira a internet")))?;
     match r.status().as_u16() {
         404 => return Ok(None), // nenhuma versão publicada ainda
-        403 | 429 => bail!("o GitHub pediu para esperar: muitas consultas deste endereço de internet. Tente daqui a uma hora"),
+        403 | 429 => bail!(t!("o GitHub pediu para esperar: muitas consultas deste endereço de internet. Tente daqui a uma hora")),
         _ => {}
     }
-    let r: Value = r.error_for_status()?.json().await.context("o GitHub respondeu algo que não entendi")?;
+    let r: Value = r.error_for_status()?.json().await.context(t!("o GitHub respondeu algo que não entendi"))?;
     let onde = tokio::task::spawn_blocking(instalacao).await?;
     Ok(escolher(&r, origem, onde, VERSAO))
 }
@@ -213,7 +214,7 @@ pub async fn baixar(p: Pacote, pasta: PathBuf, avisar: impl Fn(u64)) -> Result<P
         return Ok(arquivo);
     }
     limpar(&pasta);
-    std::fs::create_dir_all(&pasta).with_context(|| format!("criando {}", pasta.display()))?;
+    std::fs::create_dir_all(&pasta).with_context(|| tf!("criando {}", pasta.display()))?;
     let parte = pasta.join(format!("{}.parte", p.nome));
     crate::voz::baixar::trazer(&cliente()?, &p.url, p.bytes, &p.sha, &parte, avisar).await?;
     std::fs::rename(&parte, &arquivo)?;
@@ -240,14 +241,14 @@ fn copiar_somando(de: &Path, mut para: impl Write) -> Result<String> {
 
 fn conferir(arquivo: &Path, sha: &str) -> Result<()> {
     if copiar_somando(arquivo, std::io::sink())? != sha {
-        bail!("o pacote mudou depois de baixado; tente de novo");
+        bail!(t!("o pacote mudou depois de baixado; tente de novo"));
     }
     Ok(())
 }
 
 /// Põe a versão nova no lugar desta, que segue rodando até reabrir. Pode demorar: espera a senha do usuário.
 pub fn instalar(nova: &Nova, arquivo: &Path) -> Result<()> {
-    let sha = &nova.pacote.as_ref().context("sem pacote para esta instalação")?.sha;
+    let sha = &nova.pacote.as_ref().context(t!("sem pacote para esta instalação"))?.sha;
     match &nova.instalacao {
         Instalacao::AppImage(atual) => trocar(arquivo, sha, atual, false),
         Instalacao::Solto(atual) => trocar(arquivo, sha, atual, true),
@@ -256,7 +257,7 @@ pub fn instalar(nova: &Nova, arquivo: &Path) -> Result<()> {
         Instalacao::Rpm(_) if Path::new("/usr/bin/zypper").exists() => pelo_sistema(arquivo, sha, &["/usr/bin/zypper", "--non-interactive", "install", "--allow-unsigned-rpm"]),
         Instalacao::Rpm(_) => pelo_sistema(arquivo, sha, &["/usr/bin/dnf", "install", "-y"]),
         Instalacao::Mac(app) => trocar_app(arquivo, sha, app),
-        Instalacao::Outra => bail!("esta cópia não se atualiza sozinha"),
+        Instalacao::Outra => bail!(t!("esta cópia não se atualiza sozinha")),
     }
 }
 
@@ -265,9 +266,9 @@ pub fn instalar(nova: &Nova, arquivo: &Path) -> Result<()> {
 fn trocar(novo: &Path, sha: &str, atual: &Path, afastar: bool) -> Result<()> {
     let (copia, velho) = (ao_lado(atual, ".novo"), ao_lado(atual, ".velho"));
     let feito = (|| {
-        let saida = std::fs::File::create(&copia).with_context(|| format!("não posso escrever em {}", atual.parent().unwrap_or(atual).display()))?;
+        let saida = std::fs::File::create(&copia).with_context(|| tf!("não posso escrever em {}", atual.parent().unwrap_or(atual).display()))?;
         if copiar_somando(novo, &saida)? != sha {
-            bail!("o pacote mudou depois de baixado; tente de novo");
+            bail!(t!("o pacote mudou depois de baixado; tente de novo"));
         }
         saida.sync_all()?;
         drop(saida);
@@ -308,7 +309,7 @@ fn trocar_app(dmg: &Path, sha: &str, app: &Path) -> Result<()> {
     let (copia, velho) = (ao_lado(app, ".novo"), ao_lado(app, ".velho"));
     rodar("/usr/bin/hdiutil", &["attach".as_ref(), "-nobrowse".as_ref(), "-readonly".as_ref(), "-noautoopen".as_ref(), "-mountpoint".as_ref(), ponto.as_os_str(), dmg.as_os_str()])?;
     let feito = (|| {
-        let novo = std::fs::read_dir(&ponto)?.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "app")).context("o pacote veio sem o app")?;
+        let novo = std::fs::read_dir(&ponto)?.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "app")).context(t!("o pacote veio sem o app"))?;
         for resto in [&copia, &velho] {
             let _ = std::fs::remove_dir_all(resto);
         }
@@ -337,16 +338,16 @@ pub fn apagar_o_velho() {
 
 fn pelo_sistema(arquivo: &Path, sha: &str, comando: &[&str]) -> Result<()> {
     conferir(arquivo, sha)?;
-    let a_mao = || format!("Para instalar à mão, num terminal: sudo {} '{}'", comando.join(" ").replace(" --noconfirm", ""), arquivo.display());
-    let s = Command::new("pkexec").args(comando).arg(arquivo).stdin(std::process::Stdio::null()).output().map_err(|e| anyhow!("não consegui pedir a senha ({e}). {}", a_mao()))?;
+    let a_mao = || tf!("Para instalar à mão, num terminal: sudo {} '{}'", comando.join(" ").replace(" --noconfirm", ""), arquivo.display());
+    let s = Command::new("pkexec").args(comando).arg(arquivo).stdin(std::process::Stdio::null()).output().map_err(|e| anyhow!(tf!("não consegui pedir a senha ({e}). {}", a_mao())))?;
     match s.status.code() {
         Some(0) => Ok(()),
         // os dois códigos do próprio pkexec: recusado, ou nenhuma janela de senha no sistema
-        Some(126 | 127) => bail!("a senha não foi confirmada, e nada mudou. {}", a_mao()),
+        Some(126 | 127) => bail!(tf!("a senha não foi confirmada, e nada mudou. {}", a_mao())),
         _ => {
             let erro = String::from_utf8_lossy(&s.stderr);
             let fim: Vec<_> = erro.lines().filter(|l| !l.trim().is_empty()).collect();
-            bail!("o sistema recusou o pacote: {}. {}", fim[fim.len().saturating_sub(3)..].join(" "), a_mao())
+            bail!(tf!("o sistema recusou o pacote: {}. {}", fim[fim.len().saturating_sub(3)..].join(" "), a_mao()))
         }
     }
 }
@@ -366,7 +367,7 @@ pub fn reabrir() -> Result<()> {
     }
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0); // fechar o terminal de onde este abriu não a derruba
-    c.stdin(std::process::Stdio::null()).spawn().with_context(|| format!("abrindo {}", programa.display()))?;
+    c.stdin(std::process::Stdio::null()).spawn().with_context(|| tf!("abrindo {}", programa.display()))?;
     Ok(())
 }
 

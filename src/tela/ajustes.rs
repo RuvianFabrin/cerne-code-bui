@@ -2,34 +2,35 @@
 
 use super::paineis::{botao, coluna, opcao, titulo};
 use super::*;
+use crate::lingua::{Texto, fixo, t, igual};
 
 /// (painel, id do botão, nome)
-type Aba = (Painel, &'static str, &'static str);
+type Aba = (Painel, &'static str, Texto);
 
 /// Na engrenagem da caixa de texto: o que é da sessão aberta.
 const DA_SESSAO: [Aba; 4] = [
-    (Painel::Modo, "abrir-modo", "Modo"),
-    (Painel::Fila, "abrir-fila", "Tarefas"),
-    (Painel::Memoria, "abrir-memoria", "Memória"),
-    (Painel::McpDaSessao, "abrir-mcp-da-sessao", "MCP"),
+    (Painel::Modo, "abrir-modo", fixo!("Modo")),
+    (Painel::Fila, "abrir-fila", fixo!("Tarefas")),
+    (Painel::Memoria, "abrir-memoria", fixo!("Memória")),
+    (Painel::McpDaSessao, "abrir-mcp-da-sessao", igual("MCP")),
 ];
 
 /// Em Configurações, no pé da lateral como no Cerne Code: o que vale para todas as sessões.
 const GERAIS: [Aba; 9] = [
-    (Painel::Conexoes, "abrir-conexoes", "Conexões"),
-    (Painel::Mcp, "abrir-mcp", "MCP"),
-    (Painel::Compactacao, "abrir-compactacao", "Compactação"),
-    (Painel::Busca, "abrir-busca", "Pesquisa"),
-    (Painel::Gerador, "abrir-gerador", "Imagem"),
-    (Painel::Servidores, "abrir-servidores", "Servidores"),
-    (Painel::Voz, "abrir-voz", "Voz"),
-    (Painel::Aparencia, "abrir-aparencia", "Aparência"),
-    (Painel::Atualizacoes, "abrir-atualizacoes", "Versão"),
+    (Painel::Conexoes, "abrir-conexoes", fixo!("Conexões")),
+    (Painel::Mcp, "abrir-mcp", igual("MCP")),
+    (Painel::Compactacao, "abrir-compactacao", fixo!("Compactação")),
+    (Painel::Busca, "abrir-busca", fixo!("Pesquisa")),
+    (Painel::Gerador, "abrir-gerador", fixo!("Imagem")),
+    (Painel::Servidores, "abrir-servidores", fixo!("Servidores")),
+    (Painel::Voz, "abrir-voz", fixo!("Voz")),
+    (Painel::Aparencia, "abrir-aparencia", fixo!("Aparência")),
+    (Painel::Atualizacoes, "abrir-atualizacoes", fixo!("Versão")),
 ];
 
-const MODOS: [(ExecutionMode, &str, &str, &str); 2] = [
-    (ExecutionMode::Manual, "modo-manual", "Manual", "O agente pede sua permissão antes de usar cada ferramenta."),
-    (ExecutionMode::Yolo, "modo-yolo", "YOLO", "O agente faz tudo sem perguntar, inclusive fora das pastas da sessão. A fila de tarefas exige este modo."),
+const MODOS: [(ExecutionMode, &str, Texto, Texto); 2] = [
+    (ExecutionMode::Manual, "modo-manual", fixo!("Manual"), fixo!("O agente pede sua permissão antes de usar cada ferramenta.")),
+    (ExecutionMode::Yolo, "modo-yolo", igual("YOLO"), fixo!("O agente faz tudo sem perguntar, inclusive fora das pastas da sessão. A fila de tarefas exige este modo.")),
 ];
 
 impl Painel {
@@ -128,12 +129,12 @@ impl Tela {
     pub(super) fn painel_modo(&self, cx: &mut Context<Self>) -> Div {
         let atual = self.sessoes.get(self.atual).map(|s| s.config.execution_mode.clone());
         let chat = self.sessoes.get(self.atual).is_some_and(|s| s.config.pastas().is_empty());
-        let mut corpo = coluna().child(titulo("Modo desta sessão"));
+        let mut corpo = coluna().child(titulo(t!("Modo desta sessão")));
         for (modo, id, nome, ajuda) in MODOS {
             let preso = chat && modo == ExecutionMode::Yolo;
-            let ajuda = if preso { "Só nas sessões de código: esta é um chat. Adicione uma pasta no botão Pastas, no topo, para liberar." } else { ajuda };
+            let ajuda = if preso { t!("Só nas sessões de código: esta é um chat. Adicione uma pasta no botão Pastas, no topo, para liberar.") } else { ajuda.t() };
             corpo = corpo.child(
-                opcao(id, atual.as_ref() == Some(&modo), nome, ajuda).style(if preso { "color: var(--suave); cursor: default" } else { "" })
+                opcao(id, atual.as_ref() == Some(&modo), nome.t(), ajuda).style(if preso { "color: var(--suave); cursor: default" } else { "" })
                     .on_click(cx.listener(move |t, _, _, cx| t.mudar_modo(modo.clone(), cx))),
             );
         }
@@ -165,15 +166,15 @@ impl Tela {
         let gerais = GERAIS.iter().any(|a| a.0 == self.painel);
         for &(aba, id, nome) in if so_dela { &[] } else if gerais { &GERAIS[..] } else { &DA_SESSAO[..] } {
             let estilo = if aba == self.painel { "background-color: var(--ativo); border-color: transparent" } else { "background-color: transparent; border-color: transparent; color: var(--suave)" };
-            abas = abas.child(botao().id(id).style(estilo).style("padding: 8px 11px").child(nome).on_click(cx.listener(move |t, _, _, cx| t.mostrar_aba(aba, cx))));
+            abas = abas.child(botao().id(id).style(estilo).style("padding: 8px 11px").child(nome.t()).on_click(cx.listener(move |t, _, _, cx| t.mostrar_aba(aba, cx))));
         }
-        let fechar = botao().id("fechar-ajustes").attr("aria-label", "Fechar").style("background-color: transparent; border-color: transparent; font-size: 18px; padding: 4px 10px").child("×")
+        let fechar = botao().id("fechar-ajustes").attr("aria-label", t!("Fechar")).style("background-color: transparent; border-color: transparent; font-size: 18px; padding: 4px 10px").child("×")
             .on_click(cx.listener(|t, _, _, cx| t.fechar_painel(cx)));
         let caixa = div().id("ajustes-janela").attr("role", "dialog").flex().flex_col().w_full().max_w(px(COLUNA + 56.0)).h_full().max_h(px(820.0))
             .style("background-color: var(--fundo); border: 1px solid var(--botao-borda); border-radius: 14px; overflow: hidden")
             .child(
                 div().flex().flex_col().gap_1().style("border-bottom: 1px solid var(--borda); padding: 12px 18px")
-                    .child(div().flex().items_center().child(div().flex_1().style("padding-left: 9px; font-size: 17px; font-weight: 600").child(if so_dela { "Agentes e skills" } else if gerais { "Configurações" } else { "Ajustes desta sessão" })).child(fechar))
+                    .child(div().flex().items_center().child(div().flex_1().style("padding-left: 9px; font-size: 17px; font-weight: 600").child(if so_dela { t!("Agentes e skills") } else if gerais { t!("Configurações") } else { t!("Ajustes desta sessão") })).child(fechar))
                     .children((!so_dela).then_some(abas)),
             )
             .child(div().id("painel").flex_1().min_h(px(0.0)).overflow_y_scroll().style("scrollbar-width: thin; font-size: 15px; line-height: 1.5; padding: 0 14px").child(corpo))

@@ -8,6 +8,7 @@ use anyhow::{Result, anyhow, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::conexoes::{chave_do_cofre, guardar_no_cofre, pasta_do_cerne, tirar_do_cofre};
+use crate::lingua::{Texto, fixo, t, tf, igual};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -24,15 +25,15 @@ pub enum Buscador {
 }
 
 /// (buscador, id do botão, nome), na ordem da tela.
-pub const BUSCADORES: [(Buscador, &str, &str); 8] = [
-    (Buscador::Auto, "busca-auto", "Automático (sem chave)"),
-    (Buscador::Brave, "busca-brave", "Brave Search API"),
-    (Buscador::Tavily, "busca-tavily", "Tavily"),
-    (Buscador::Searxng, "busca-searxng", "SearXNG (instância própria)"),
-    (Buscador::Serper, "busca-serper", "Serper.dev"),
-    (Buscador::Exa, "busca-exa", "Exa"),
-    (Buscador::GoogleCse, "busca-google", "Google Custom Search"),
-    (Buscador::Bing, "busca-bing", "Bing / Azure AI Search"),
+pub const BUSCADORES: [(Buscador, &str, Texto); 8] = [
+    (Buscador::Auto, "busca-auto", fixo!("Automático (sem chave)")),
+    (Buscador::Brave, "busca-brave", igual("Brave Search API")),
+    (Buscador::Tavily, "busca-tavily", igual("Tavily")),
+    (Buscador::Searxng, "busca-searxng", fixo!("SearXNG (instância própria)")),
+    (Buscador::Serper, "busca-serper", igual("Serper.dev")),
+    (Buscador::Exa, "busca-exa", igual("Exa")),
+    (Buscador::GoogleCse, "busca-google", igual("Google Custom Search")),
+    (Buscador::Bing, "busca-bing", igual("Bing / Azure AI Search")),
 ];
 
 #[cfg(test)]
@@ -40,7 +41,7 @@ const PRECISAM_DE_CHAVE: [Buscador; 6] = [Buscador::Brave, Buscador::Tavily, Bus
 
 impl Buscador {
     pub fn nome(self) -> &'static str {
-        BUSCADORES.iter().find(|b| b.0 == self).map_or("", |b| b.2)
+        BUSCADORES.iter().find(|b| b.0 == self).map_or("", |b| b.2.t())
     }
 
     /// A entrada da chave no cofre. `None`: não usa chave.
@@ -121,7 +122,7 @@ impl Busca {
 
     async fn buscar(&self, chave: Option<&str>, busca: &str) -> Result<Vec<SearchResultItem>> {
         let chave = match (self.provider.cofre(), chave) {
-            (Some(_), None) => return Err(anyhow!("a pesquisa pelo {} precisa de uma chave de API: ponha em Configurações, aba Pesquisa", self.provider.nome())),
+            (Some(_), None) => return Err(anyhow!(tf!("a pesquisa pelo {} precisa de uma chave de API: ponha em Configurações, aba Pesquisa", self.provider.nome()))),
             (_, c) => c.unwrap_or_default(),
         };
         match self.provider {
@@ -132,7 +133,7 @@ impl Busca {
             Buscador::Serper => search_serper(busca, chave).await,
             Buscador::Exa => search_exa(busca, chave).await,
             Buscador::GoogleCse => {
-                ensure!(!self.google_cse_id.trim().is_empty(), "a pesquisa pelo Google precisa do Search Engine ID (cx): ponha em Configurações, aba Pesquisa");
+                ensure!(!self.google_cse_id.trim().is_empty(), t!("a pesquisa pelo Google precisa do Search Engine ID (cx): ponha em Configurações, aba Pesquisa"));
                 search_google_cse(busca, chave, self.google_cse_id.trim()).await
             }
             Buscador::Bing => search_bing(busca, chave, &self.bing_endpoint).await,
@@ -255,7 +256,7 @@ async fn search_auto(query: &str) -> Result<Vec<SearchResultItem>> {
 
     if engine_results.is_empty() {
         return Err(anyhow!(
-            "todas as fontes de busca falharam (DuckDuckGo, Brave, Mojeek) — tente de novo em instantes"
+            t!("todas as fontes de busca falharam (DuckDuckGo, Brave, Mojeek) — tente de novo em instantes")
         ));
     }
 
@@ -370,15 +371,15 @@ async fn search_duckduckgo(query: &str) -> Result<Vec<SearchResultItem>> {
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar no DuckDuckGo: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar no DuckDuckGo: {e}")))?;
 
     if !resp.status().is_success() {
-        return Err(anyhow!("DuckDuckGo respondeu {}", resp.status()));
+        return Err(anyhow!(tf!("DuckDuckGo respondeu {}", resp.status())));
     }
     let html = resp
         .text()
         .await
-        .map_err(|e| anyhow!("resposta invalida do DuckDuckGo: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida do DuckDuckGo: {e}")))?;
     Ok(parse_duckduckgo_html(&html))
 }
 
@@ -465,15 +466,15 @@ async fn search_brave_html(query: &str) -> Result<Vec<SearchResultItem>> {
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar na pagina do Brave: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar na pagina do Brave: {e}")))?;
 
     if !resp.status().is_success() {
-        return Err(anyhow!("Brave (pagina publica) respondeu {}", resp.status()));
+        return Err(anyhow!(tf!("Brave (pagina publica) respondeu {}", resp.status())));
     }
     let html = resp
         .text()
         .await
-        .map_err(|e| anyhow!("resposta invalida da pagina do Brave: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida da pagina do Brave: {e}")))?;
     Ok(parse_brave_html(&html))
 }
 
@@ -532,15 +533,15 @@ async fn search_mojeek(query: &str) -> Result<Vec<SearchResultItem>> {
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar no Mojeek: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar no Mojeek: {e}")))?;
 
     if !resp.status().is_success() {
-        return Err(anyhow!("Mojeek respondeu {}", resp.status()));
+        return Err(anyhow!(tf!("Mojeek respondeu {}", resp.status())));
     }
     let html = resp
         .text()
         .await
-        .map_err(|e| anyhow!("resposta invalida do Mojeek: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida do Mojeek: {e}")))?;
     Ok(parse_mojeek_html(&html))
 }
 
@@ -616,17 +617,17 @@ async fn search_brave(query: &str, api_key: &str) -> Result<Vec<SearchResultItem
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar na Brave Search API: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar na Brave Search API: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Brave Search API respondeu {status}: {body}"));
+        return Err(anyhow!(tf!("Brave Search API respondeu {status}: {body}")));
     }
     let parsed: BraveResponse = resp
         .json()
         .await
-        .map_err(|e| anyhow!("resposta invalida da Brave Search API: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida da Brave Search API: {e}")))?;
 
     Ok(parsed
         .web
@@ -674,17 +675,17 @@ async fn search_tavily(query: &str, api_key: &str) -> Result<Vec<SearchResultIte
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar na Tavily: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar na Tavily: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Tavily respondeu {status}: {body}"));
+        return Err(anyhow!(tf!("Tavily respondeu {status}: {body}")));
     }
     let parsed: TavilyResponse = resp
         .json()
         .await
-        .map_err(|e| anyhow!("resposta invalida da Tavily: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida da Tavily: {e}")))?;
 
     Ok(parsed
         .results
@@ -728,15 +729,15 @@ async fn search_searxng(query: &str, base_url: &str) -> Result<Vec<SearchResultI
             .timeout(std::time::Duration::from_secs(20))
             .send()
             .await
-            .map_err(|e| anyhow!("nao foi possivel contactar o SearXNG em {base_url} (esta rodando?): {e}"))?;
+            .map_err(|e| anyhow!(tf!("nao foi possivel contactar o SearXNG em {base_url} (esta rodando?): {e}")))?;
 
         if !resp.status().is_success() {
-            return Err(anyhow!("SearXNG respondeu {}", resp.status()));
+            return Err(anyhow!(tf!("SearXNG respondeu {}", resp.status())));
         }
         let parsed: SearxResponse = resp
             .json()
             .await
-            .map_err(|e| anyhow!("resposta do SearXNG invalida: {e}"))?;
+            .map_err(|e| anyhow!(tf!("resposta do SearXNG invalida: {e}")))?;
         if parsed.results.is_empty() {
             break;
         }
@@ -789,17 +790,17 @@ async fn search_serper(query: &str, api_key: &str) -> Result<Vec<SearchResultIte
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar na Serper: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar na Serper: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Serper respondeu {status}: {body}"));
+        return Err(anyhow!(tf!("Serper respondeu {status}: {body}")));
     }
     let parsed: SerperResponse = resp
         .json()
         .await
-        .map_err(|e| anyhow!("resposta invalida da Serper: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida da Serper: {e}")))?;
 
     Ok(parsed
         .organic
@@ -867,17 +868,17 @@ async fn search_exa(query: &str, api_key: &str) -> Result<Vec<SearchResultItem>>
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar na Exa: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar na Exa: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Exa respondeu {status}: {body}"));
+        return Err(anyhow!(tf!("Exa respondeu {status}: {body}")));
     }
     let parsed: ExaResponse = resp
         .json()
         .await
-        .map_err(|e| anyhow!("resposta invalida da Exa: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida da Exa: {e}")))?;
 
     Ok(parsed
         .results
@@ -919,17 +920,17 @@ async fn search_google_cse(query: &str, api_key: &str, cx: &str) -> Result<Vec<S
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar no Google Custom Search: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar no Google Custom Search: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Google Custom Search respondeu {status}: {body}"));
+        return Err(anyhow!(tf!("Google Custom Search respondeu {status}: {body}")));
     }
     let parsed: GoogleCseResponse = resp
         .json()
         .await
-        .map_err(|e| anyhow!("resposta invalida do Google Custom Search: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida do Google Custom Search: {e}")))?;
 
     Ok(parsed
         .items
@@ -977,17 +978,17 @@ async fn search_bing(query: &str, api_key: &str, endpoint: &str) -> Result<Vec<S
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| anyhow!("falha ao buscar na Bing/Azure Search: {e}"))?;
+        .map_err(|e| anyhow!(tf!("falha ao buscar na Bing/Azure Search: {e}")))?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Bing/Azure Search respondeu {status}: {body}"));
+        return Err(anyhow!(tf!("Bing/Azure Search respondeu {status}: {body}")));
     }
     let parsed: BingResponse = resp
         .json()
         .await
-        .map_err(|e| anyhow!("resposta invalida da Bing/Azure Search: {e}"))?;
+        .map_err(|e| anyhow!(tf!("resposta invalida da Bing/Azure Search: {e}")))?;
 
     Ok(parsed
         .web_pages
@@ -1019,7 +1020,7 @@ pub async fn pedir(url_str: &str, metodo: &str, cabecalhos: &[(String, String)],
         pedido = pedido.body(c.to_string());
     }
     for _ in 0..=MAX_REDIRECTS {
-        let mut r = pedido.send().await.map_err(|e| anyhow!("falha ao buscar {url}: {e}"))?;
+        let mut r = pedido.send().await.map_err(|e| anyhow!(tf!("falha ao buscar {url}: {e}")))?;
         let destino = r.headers().get("location").and_then(|l| l.to_str().ok()).filter(|_| r.status().is_redirection());
         if let Some(destino) = destino {
             url = validate_public_url(url.join(destino)?.as_str()).await?;
@@ -1030,12 +1031,12 @@ pub async fn pedir(url_str: &str, metodo: &str, cabecalhos: &[(String, String)],
         while let Some(parte) = r.chunk().await? {
             bytes.extend_from_slice(&parte);
             if bytes.len() > TETO {
-                return Err(anyhow!("{url} respondeu mais de 5 MB"));
+                return Err(anyhow!(tf!("{url} respondeu mais de 5 MB")));
             }
         }
         return Ok((r.status().as_u16(), crate::encoding::decode(&bytes).0));
     }
-    Err(anyhow!("{url_str} redireciona demais"))
+    Err(anyhow!(tf!("{url_str} redireciona demais")))
 }
 
 /// O texto visível de uma página, sem scripts, menus e rodapé. A URL vem de resultados de busca ou do
@@ -1054,7 +1055,7 @@ pub async fn fetch(url_str: &str) -> Result<String> {
             .header("User-Agent", "Mozilla/5.0 (compatible; Cerne/0.1)")
             .send()
             .await
-            .map_err(|e| anyhow!("falha ao buscar {url}: {e}"))?;
+            .map_err(|e| anyhow!(tf!("falha ao buscar {url}: {e}")))?;
         let destino = r.headers().get("location").and_then(|l| l.to_str().ok()).filter(|_| r.status().is_redirection());
         let Some(destino) = destino else {
             resp = Some(r);
@@ -1062,13 +1063,13 @@ pub async fn fetch(url_str: &str) -> Result<String> {
         };
         url = validate_public_url(url.join(destino)?.as_str()).await?;
     }
-    let mut resp = resp.ok_or_else(|| anyhow!("{url_str} redireciona demais"))?;
+    let mut resp = resp.ok_or_else(|| anyhow!(tf!("{url_str} redireciona demais")))?;
     if !resp.status().is_success() {
-        return Err(anyhow!("{url_str} respondeu {}", resp.status()));
+        return Err(anyhow!(tf!("{url_str} respondeu {}", resp.status())));
     }
 
     let mut bytes = Vec::new();
-    while let Some(parte) = resp.chunk().await.map_err(|e| anyhow!("falha lendo resposta de {url_str}: {e}"))? {
+    while let Some(parte) = resp.chunk().await.map_err(|e| anyhow!(tf!("falha lendo resposta de {url_str}: {e}")))? {
         bytes.extend_from_slice(&parte);
         if bytes.len() >= MAX_PAGE_BYTES {
             bytes.truncate(MAX_PAGE_BYTES);
@@ -1109,34 +1110,34 @@ fn extract_text(html: &str) -> String {
 }
 
 async fn validate_public_url(url_str: &str) -> Result<url::Url> {
-    let parsed = url::Url::parse(url_str).map_err(|e| anyhow!("URL invalida: {e}"))?;
+    let parsed = url::Url::parse(url_str).map_err(|e| anyhow!(tf!("URL invalida: {e}")))?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err(anyhow!("apenas URLs http/https sao permitidas"));
+        return Err(anyhow!(t!("apenas URLs http/https sao permitidas")));
     }
     let host = parsed
         .host_str()
-        .ok_or_else(|| anyhow!("URL sem host"))?
+        .ok_or_else(|| anyhow!(t!("URL sem host")))?
         .to_string();
     if host.eq_ignore_ascii_case("localhost") {
-        return Err(anyhow!("acesso a localhost bloqueado"));
+        return Err(anyhow!(t!("acesso a localhost bloqueado")));
     }
     let port = parsed.port_or_known_default().unwrap_or(80);
 
     let addrs = tokio::net::lookup_host((host.trim_matches(['[', ']']), port))
         .await
-        .map_err(|e| anyhow!("nao foi possivel resolver {host}: {e}"))?;
+        .map_err(|e| anyhow!(tf!("nao foi possivel resolver {host}: {e}")))?;
 
     let mut any = false;
     for addr in addrs {
         any = true;
         if is_blocked_ip(addr.ip()) {
             return Err(anyhow!(
-                "{host} resolve para um endereco de rede interno/privado — bloqueado por seguranca"
-            ));
+                tf!("{host} resolve para um endereco de rede interno/privado — bloqueado por seguranca"
+            )));
         }
     }
     if !any {
-        return Err(anyhow!("{host} nao resolveu para nenhum endereco"));
+        return Err(anyhow!(tf!("{host} nao resolveu para nenhum endereco")));
     }
 
     Ok(parsed)

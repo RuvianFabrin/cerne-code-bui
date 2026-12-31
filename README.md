@@ -26,7 +26,7 @@ Cerne Code BUI reads and edits your files, runs commands, searches the web and e
 [BUI](https://github.com/ppmpreetham/BUI) (Blender's UI toolkit), so there is no browser inside, and your sessions live in a
 local SQLite database.
 
-> The interface is in Brazilian Portuguese for now.
+> The interface comes in English, Brazilian Portuguese, Spanish and Chinese: switch it in Settings › Appearance.
 
 ### Highlights
 
@@ -111,6 +111,8 @@ mise run dev
 O Cerne Code BUI lê e edita seus arquivos, roda comandos, pesquisa na internet e explica o que fez. É feito em Rust com o
 [BUI](https://github.com/ppmpreetham/BUI) (a interface do Blender): não há navegador dentro dele, e as sessões ficam num banco
 SQLite no seu computador.
+
+> As telas vêm em inglês, português do Brasil, espanhol e chinês: a troca é em Settings › Appearance (Configurações › Aparência).
 
 ### Destaques
 

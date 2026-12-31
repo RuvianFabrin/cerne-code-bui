@@ -11,6 +11,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use quick_xml::events::{BytesStart, Event};
+use crate::lingua::{t, tf};
 
 const MAIOR_ARQUIVO: u64 = 200 * 1024 * 1024;
 /// Teto de uma parte descompactada: um zip pequeno pode crescer sem limite.
@@ -36,16 +37,16 @@ pub struct Conteudo {
 
 /// Pode demorar (PDF grande): não chamar na thread da tela.
 pub fn ler(caminho: &Path) -> Result<Conteudo> {
-    let tamanho = std::fs::metadata(caminho).with_context(|| format!("não consegui abrir {}", caminho.display()))?;
+    let tamanho = std::fs::metadata(caminho).with_context(|| tf!("não consegui abrir {}", caminho.display()))?;
     if !tamanho.is_file() {
-        bail!("não é um arquivo");
+        bail!(t!("não é um arquivo"));
     }
     if tamanho.len() > MAIOR_ARQUIVO {
-        bail!("o arquivo passa de {} MB", MAIOR_ARQUIVO >> 20);
+        bail!(tf!("o arquivo passa de {} MB", MAIOR_ARQUIVO >> 20));
     }
-    let bytes = std::fs::read(caminho).context("não consegui ler o arquivo")?;
+    let bytes = std::fs::read(caminho).context(t!("não consegui ler o arquivo"))?;
     // as bibliotecas de formato entram em pânico com alguns arquivos estragados
-    let mut c = std::panic::catch_unwind(|| extrair(&bytes)).unwrap_or_else(|_| bail!("o arquivo está estragado ou usa algo que não sei ler"))?;
+    let mut c = std::panic::catch_unwind(|| extrair(&bytes)).unwrap_or_else(|_| bail!(t!("o arquivo está estragado ou usa algo que não sei ler")))?;
     if let Some((corte, _)) = c.texto.char_indices().nth(MAIOR_TEXTO) {
         let total = c.texto.chars().count();
         c.texto.truncate(corte);
@@ -56,13 +57,13 @@ pub fn ler(caminho: &Path) -> Result<Conteudo> {
 
 fn extrair(bytes: &[u8]) -> Result<Conteudo> {
     if bytes.is_empty() {
-        bail!("o arquivo está vazio");
+        bail!(t!("o arquivo está vazio"));
     }
     let documento = |texto: String, imagens: Vec<Vec<u8>>| {
         // uma figura que não abre não impede de ler o resto
         let imagens: Vec<String> = imagens.iter().filter_map(|b| imagem(b).ok()).collect();
         if texto.trim().is_empty() && imagens.is_empty() {
-            bail!("não achei texto nem imagens que eu saiba ler neste arquivo");
+            bail!(t!("não achei texto nem imagens que eu saiba ler neste arquivo"));
         }
         Ok(Conteudo { texto, imagens, e_imagem: false })
     };
@@ -88,7 +89,7 @@ fn extrair(bytes: &[u8]) -> Result<Conteudo> {
         (t + 1, e + usize::from(c == '\u{fffd}' || c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\x0c' | '\x1b')))
     });
     if estranhos * 100 > total {
-        bail!("não é texto nem um formato que eu saiba ler");
+        bail!(t!("não é texto nem um formato que eu saiba ler"));
     }
     documento(texto, Vec::new())
 }
@@ -98,9 +99,9 @@ fn extrair(bytes: &[u8]) -> Result<Conteudo> {
 /// A imagem como o modelo a recebe: maior lado de 1280 px, em JPEG, já na posição certa.
 fn imagem(bytes: &[u8]) -> Result<String> {
     let formato = image::guess_format(bytes)?;
-    let mut leitor = ImageReader::with_format(Cursor::new(bytes), formato).into_decoder().context("imagem inválida")?;
+    let mut leitor = ImageReader::with_format(Cursor::new(bytes), formato).into_decoder().context(t!("imagem inválida"))?;
     let girada = leitor.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut img = DynamicImage::from_decoder(leitor).context("imagem inválida")?;
+    let mut img = DynamicImage::from_decoder(leitor).context(t!("imagem inválida"))?;
     img.apply_orientation(girada);
     let pequena = img.width().max(img.height()) <= MAX_IMAGE_EDGE && girada == image::metadata::Orientation::NoTransforms;
     let jpeg = encode_jpeg(img)?;
@@ -145,7 +146,7 @@ pub fn reduzida(bytes: &[u8]) -> Result<String> {
 
 /// Pixels RGBA, como vêm da área de transferência.
 pub fn colada(largura: usize, altura: usize, rgba: Vec<u8>) -> Result<Conteudo> {
-    let img = RgbaImage::from_raw(largura as u32, altura as u32, rgba).context("imagem inválida")?;
+    let img = RgbaImage::from_raw(largura as u32, altura as u32, rgba).context(t!("imagem inválida"))?;
     let jpeg = encode_jpeg(img.into())?;
     Ok(Conteudo { imagens: vec![format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg))], e_imagem: true, ..Default::default() })
 }
@@ -176,10 +177,10 @@ fn pdf(bytes: &[u8]) -> Result<String> {
         Ok(Ok(t)) => Ok(t),
         falhou => {
             if lopdf::Document::load_mem(bytes).is_ok_and(|d| d.is_encrypted()) {
-                bail!("o PDF tem senha");
+                bail!(t!("o PDF tem senha"));
             }
             if imagens_do_pdf(bytes).is_empty() {
-                bail!("não consegui ler o texto do PDF{}", falhou.ok().and_then(Result::err).map(|e| format!(": {e}")).unwrap_or_default());
+                bail!(tf!("não consegui ler o texto do PDF{}", falhou.ok().and_then(Result::err).map(|e| format!(": {e}")).unwrap_or_default()));
             }
             Ok(String::new())
         }
@@ -232,7 +233,7 @@ fn png_dos_pixels(l: u32, a: u32, cru: Vec<u8>) -> Option<Vec<u8>> {
 type Zip<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
 
 fn compactado(bytes: &[u8]) -> Result<(String, Vec<Vec<u8>>)> {
-    let mut zip = Zip::new(Cursor::new(bytes)).context("arquivo compactado estragado")?;
+    let mut zip = Zip::new(Cursor::new(bytes)).context(t!("arquivo compactado estragado"))?;
     let mut nomes: Vec<String> = zip.file_names().map(Into::into).collect();
     // image2 antes de image10
     nomes.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
@@ -270,7 +271,7 @@ fn compactado(bytes: &[u8]) -> Result<(String, Vec<Vec<u8>>)> {
         }
         (t, "\0")
     } else {
-        bail!("é um arquivo compactado: extraia e anexe o que está dentro");
+        bail!(t!("é um arquivo compactado: extraia e anexe o que está dentro"));
     };
 
     let mut imagens = Vec::new();
@@ -296,7 +297,7 @@ fn planilha<'a, P: calamine::Reader<Cursor<&'a [u8]>>>(bytes: &'a [u8]) -> Resul
 where
     P::Error: std::fmt::Display,
 {
-    let mut pasta = P::new(Cursor::new(bytes)).map_err(|e| anyhow!("não consegui abrir a planilha: {e}"))?;
+    let mut pasta = P::new(Cursor::new(bytes)).map_err(|e| anyhow!(tf!("não consegui abrir a planilha: {e}")))?;
     let mut saida = String::new();
     for aba in pasta.sheet_names() {
         let faixa = pasta.worksheet_range(&aba).map_err(|e| anyhow!("aba '{aba}': {e}"))?;
@@ -331,10 +332,10 @@ fn texto_do_xml(xml: &str) -> Result<String> {
     };
     let de_texto = |n: &str| matches!(n, "t" | "text:p" | "text:h" | "w:t" | "a:t" | "body");
     loop {
-        match leitor.read_event().map_err(|e| anyhow!("documento estragado: {e}"))? {
+        match leitor.read_event().map_err(|e| anyhow!(tf!("documento estragado: {e}")))? {
             Event::Start(e) => {
                 if PULAR.contains(&e.local_name().as_ref()) {
-                    leitor.read_to_end(e.name()).map_err(|e| anyhow!("documento estragado: {e}"))?;
+                    leitor.read_to_end(e.name()).map_err(|e| anyhow!(tf!("documento estragado: {e}")))?;
                     continue;
                 }
                 dentro += u32::from(de_texto(e.name().as_ref()));
@@ -382,7 +383,7 @@ fn texto_do_xml(xml: &str) -> Result<String> {
 // ---------- Office antigo e RTF ----------
 
 fn ole(bytes: &[u8]) -> Result<String> {
-    let mut arq = cfb::CompoundFile::open(Cursor::new(bytes)).context("documento antigo do Office estragado")?;
+    let mut arq = cfb::CompoundFile::open(Cursor::new(bytes)).context(t!("documento antigo do Office estragado"))?;
     let mut fluxo = |nome: &str| -> Option<Vec<u8>> {
         let mut b = Vec::new();
         arq.open_stream(nome).ok()?.read_to_end(&mut b).ok()?;
@@ -392,15 +393,15 @@ fn ole(bytes: &[u8]) -> Result<String> {
         return planilha::<calamine::Xls<_>>(bytes);
     }
     if fluxo("/EncryptedPackage").is_some() {
-        bail!("o documento tem senha");
+        bail!(t!("o documento tem senha"));
     }
-    let doc = fluxo("/WordDocument").context("é um arquivo antigo do Office que não sei ler: salve no formato novo (.docx, .xlsx, .pptx)")?;
-    let marcas = curto(&doc, 0x0A).context("documento do Word estragado")?;
+    let doc = fluxo("/WordDocument").context(t!("é um arquivo antigo do Office que não sei ler: salve no formato novo (.docx, .xlsx, .pptx)"))?;
+    let marcas = curto(&doc, 0x0A).context(t!("documento do Word estragado"))?;
     if marcas & 0x0100 != 0 {
-        bail!("o documento tem senha");
+        bail!(t!("o documento tem senha"));
     }
     let tabela = fluxo(if marcas & 0x0200 != 0 { "/1Table" } else { "/0Table" });
-    tabela.and_then(|t| doc_antigo(&doc, &t)).context("não consegui ler este .doc: salve como .docx e anexe de novo")
+    tabela.and_then(|t| doc_antigo(&doc, &t)).context(t!("não consegui ler este .doc: salve como .docx e anexe de novo"))
 }
 
 fn curto(b: &[u8], i: usize) -> Option<u16> {
@@ -608,7 +609,7 @@ fn milhar(n: usize) -> String {
 }
 
 fn salvar(pasta: &Path, nome: &str, texto: &str) -> Result<PathBuf> {
-    std::fs::create_dir_all(pasta).context("não consegui criar a pasta de anexos")?;
+    std::fs::create_dir_all(pasta).context(t!("não consegui criar a pasta de anexos"))?;
     let limpo: String = nome.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).take(120).collect();
     let limpo = limpo.trim_matches(['.', ' ']);
     let conteudo = format!("---\nsource: \"{nome}\"\nextracted_chars: {}\n---\n\n# Conteúdo extraído de {nome}\n\n{texto}", texto.chars().count());
@@ -619,10 +620,10 @@ fn salvar(pasta: &Path, nome: &str, texto: &str) -> Result<PathBuf> {
             Ok(b) if b == conteudo.as_bytes() => return Ok(caminho),
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::write(&caminho, conteudo).context("não consegui salvar o anexo")?;
+                std::fs::write(&caminho, conteudo).context(t!("não consegui salvar o anexo"))?;
                 return Ok(caminho);
             }
-            Err(e) => return Err(e).context("não consegui salvar o anexo"),
+            Err(e) => return Err(e).context(t!("não consegui salvar o anexo")),
         }
     }
     unreachable!()

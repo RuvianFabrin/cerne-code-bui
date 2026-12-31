@@ -251,7 +251,8 @@ responder. Medido num Ryzen 5 5600GT, com 6 frases sintéticas (72 palavras):
 | Alto | `medium` | 540 MB | 1,3 s | 6 |
 
 O **idioma da conversa**, também nessa aba, muda junto o que o Whisper espera ouvir, a voz do Piper, o que o app fala por conta
-própria e o idioma da resposta por voz. As telas continuam em português. Só a voz escolhida é baixada; o Whisper serve a todos:
+própria e o idioma da resposta por voz. O idioma das telas é outra escolha, na aba Aparência; quem ainda não
+escolheu o da voz começa com o das telas. Só a voz escolhida é baixada; o Whisper serve a todos:
 
 | Idioma | Voz | Download | Licença da gravação |
 |---|---|---|---|
@@ -267,6 +268,12 @@ As vozes `high` levam uns 0,2 s para cada segundo de fala, e as outras, 0,04 s (
 letras latinas, como nomes de arquivos: elas ficam só na tela.
 
 A voz usa só o processador, que precisa ter AVX2. São usados o microfone e a saída de som padrão do sistema.
+
+## Idioma das telas
+
+Inglês, português do Brasil, espanhol e chinês, em **Configurações › Aparência**. Muda na hora e fica guardado. Uma instalação
+nova abre em inglês; quem já usava o app antes de haver a escolha continua em português. As instruções internas que vão para o
+modelo são em português em qualquer idioma, e ele responde no idioma em que se escreve.
 
 ## Tema
 
@@ -364,6 +371,10 @@ abrir e solta ao fechar, menos um texto que você escreveu e ainda não salvou (
 
 ## Código
 
+- **Textos da tela**: ficam no código em português, dentro de `t!("…")`, de `tf!("… {campo}", …)` (como `format!`) ou, em tabelas
+  `const`, de `fixo!("…")`. As traduções estão em `idiomas/en.json`, `es.json` e `zh.json`, com o texto em português como chave. A
+  macro (`macros/`) as lê na compilação: se faltar uma ou ela perder um campo, o app não compila. Um texto novo precisa entrar nos
+  três arquivos.
 - `src/db.rs`: tabelas `session`, `message`, `task` e `peca`, e as consultas.
 - `src/importar.rs`: JSON do Cerne Code para o banco.
 - `src/janela.rs`: quais mensagens ficam carregadas (rolagem infinita).

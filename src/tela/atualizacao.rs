@@ -3,6 +3,7 @@
 use super::paineis::{coluna, nota, opcao, principal, titulo};
 use super::*;
 use crate::atualizar::{self, Nova, Origem, VERSAO};
+use crate::lingua::{t, tf};
 
 #[derive(Default)]
 pub(super) enum Fase {
@@ -27,7 +28,7 @@ pub(super) struct Atualizacao {
 }
 
 fn mega(b: u64) -> String {
-    format!("{:.1}", b as f64 / 1e6).replace('.', ",")
+    crate::lingua::decimal(format!("{:.1}", b as f64 / 1e6))
 }
 
 fn parte(nova: &Nova, veio: u64) -> f32 {
@@ -47,7 +48,7 @@ impl Tela {
     pub fn atualizacao_ao_abrir(&mut self, cx: &mut Context<Self>) {
         atualizar::apagar_o_velho();
         if self.banco.preferencia("atualizado_para").ok().flatten().is_some_and(|v| v == VERSAO) {
-            self.aviso = format!("✓ O Cerne foi atualizado para a versão {VERSAO}.");
+            self.aviso = tf!("✓ O Cerne foi atualizado para a versão {VERSAO}.");
             let _ = self.banco.guardar_preferencia("atualizado_para", "");
             atualizar::limpar(&self.pasta_da_atualizacao());
         }
@@ -72,8 +73,8 @@ impl Tela {
                 a.fase = Fase::Nada;
                 match r {
                     Ok(Some(nova)) => (a.fase, a.aberta) = (Fase::Ha(nova), true),
-                    Ok(None) if pedida => a.situacao = "✓ Você já está na versão mais nova.".into(),
-                    Err(e) if pedida => a.situacao = format!("Não consegui procurar: {e:#}."),
+                    Ok(None) if pedida => a.situacao = t!("✓ Você já está na versão mais nova.").into(),
+                    Err(e) if pedida => a.situacao = tf!("Não consegui procurar: {e:#}."),
                     _ => {}
                 }
                 cx.notify();
@@ -113,7 +114,7 @@ impl Tela {
         cx.notify();
         let arquivo = match r {
             Ok(a) => a,
-            Err(e) => return self.falhou_atualizacao(nova, format!("Não consegui baixar: {e:#}")),
+            Err(e) => return self.falhou_atualizacao(nova, tf!("Não consegui baixar: {e:#}")),
         };
         self.atualizacao.fase = Fase::Instalando(nova.clone());
         let (tela, envio) = (cx.entity(), cx.ui_sender());
@@ -128,7 +129,7 @@ impl Tela {
                         t.atualizacao.fase = Fase::Pronta(nova);
                         t.atualizacao.aberta = true;
                     }
-                    Err(e) => t.falhou_atualizacao(nova, format!("Não consegui instalar: {e:#}")),
+                    Err(e) => t.falhou_atualizacao(nova, tf!("Não consegui instalar: {e:#}")),
                 }
                 cx.notify();
             }));
@@ -176,10 +177,10 @@ impl Tela {
     pub(super) fn etiqueta_da_atualizacao(&self, cx: &mut Context<Self>) -> Option<Div> {
         let texto = match &self.atualizacao.fase {
             Fase::Nada | Fase::Procurando => return None,
-            Fase::Ha(n) => format!("Atualizar para {}", n.versao),
-            Fase::Baixando(n, veio, _) => format!("Baixando {} · {:.0}%", n.versao, parte(n, *veio)),
-            Fase::Instalando(n) => format!("Instalando {}…", n.versao),
-            Fase::Pronta(n) => format!("Reiniciar na {}", n.versao),
+            Fase::Ha(n) => tf!("Atualizar para {}", n.versao),
+            Fase::Baixando(n, veio, _) => tf!("Baixando {} · {:.0}%", n.versao, parte(n, *veio)),
+            Fase::Instalando(n) => tf!("Instalando {}…", n.versao),
+            Fase::Pronta(n) => tf!("Reiniciar na {}", n.versao),
         };
         Some(div().id("atualizacao").attr("role", "button").cursor_pointer()
             .style("background-color: var(--ativo); border: 1px solid var(--acento); border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; font-size: 14px; font-weight: 600; user-select: none")
@@ -197,40 +198,40 @@ impl Tela {
         let (nova, cabeca, corpo) = match &a.fase {
             Fase::Nada | Fase::Procurando => return None,
             Fase::Ha(n) => {
-                botoes = botoes.child(depois("Agora não", cx));
+                botoes = botoes.child(depois(t!("Agora não"), cx));
                 let corpo = if let Some(p) = &n.pacote {
-                    botoes = botoes.child(principal().id("atualizacao-baixar").child(if a.erro.is_empty() { "Baixar e atualizar" } else { "Tentar de novo" }).on_click(cx.listener(|t, _, _, cx| t.baixar_atualizacao(cx))));
-                    let senha = if n.instalacao.pede_senha() { " Depois de baixar, o sistema pede sua senha para instalar." } else { "" };
-                    nota(&format!("Você está na {VERSAO}. São {} MB, e suas sessões e configurações continuam como estão.{senha}", mega(p.bytes)))
+                    botoes = botoes.child(principal().id("atualizacao-baixar").child(if a.erro.is_empty() { t!("Baixar e atualizar") } else { t!("Tentar de novo") }).on_click(cx.listener(|t, _, _, cx| t.baixar_atualizacao(cx))));
+                    let senha = if n.instalacao.pede_senha() { t!(" Depois de baixar, o sistema pede sua senha para instalar.") } else { "" };
+                    nota(&tf!("Você está na {VERSAO}. São {} MB, e suas sessões e configurações continuam como estão.{senha}", mega(p.bytes)))
                 } else {
                     let pagina = n.pagina.clone();
-                    botoes = botoes.child(principal().id("atualizacao-pagina").child("Abrir a página").on_click(move |_, _, _| crate::markdown::abrir_fora(pagina.as_ref())));
-                    nota(&format!("Você está na {VERSAO}. Esta cópia não se atualiza sozinha: baixe a nova pela página de versões."))
+                    botoes = botoes.child(principal().id("atualizacao-pagina").child(t!("Abrir a página")).on_click(move |_, _, _| crate::markdown::abrir_fora(pagina.as_ref())));
+                    nota(&tf!("Você está na {VERSAO}. Esta cópia não se atualiza sozinha: baixe a nova pela página de versões."))
                 };
-                (n, format!("O Cerne {} está disponível", n.versao), corpo)
+                (n, tf!("O Cerne {} está disponível", n.versao), corpo)
             }
             Fase::Baixando(n, veio, _) => {
-                botoes = botoes.child(botao().id("atualizacao-cancelar").child("Cancelar").on_click(cx.listener(|t, _, _, cx| t.cancelar_atualizacao(cx)))).child(depois("Continuar usando", cx));
+                botoes = botoes.child(botao().id("atualizacao-cancelar").child(t!("Cancelar")).on_click(cx.listener(|t, _, _, cx| t.cancelar_atualizacao(cx)))).child(depois(t!("Continuar usando"), cx));
                 let total = n.pacote.as_ref().map_or(0, |p| p.bytes);
                 let corpo = div().flex().flex_col().gap_2()
-                    .child(div().id("atualizacao-progresso").flex().child(div().flex_1().child(format!("{} de {} MB", mega(*veio), mega(total)))).child(div().style("font-weight: 600").child(format!("{:.0}%", parte(n, *veio)))))
+                    .child(div().id("atualizacao-progresso").flex().child(div().flex_1().child(tf!("{} de {} MB", mega(*veio), mega(total)))).child(div().style("font-weight: 600").child(format!("{:.0}%", parte(n, *veio)))))
                     .child(div().w_full().h(px(8.0)).style("background-color: var(--ativo); border-radius: 4px; overflow: hidden").child(div().h_full().style(format!("width: {:.1}%; background-color: var(--acento)", parte(n, *veio)))));
-                (n, format!("Baixando o Cerne {}", n.versao), corpo)
+                (n, tf!("Baixando o Cerne {}", n.versao), corpo)
             }
             Fase::Instalando(n) => {
-                botoes = botoes.child(depois("Continuar usando", cx));
-                let que = if n.instalacao.pede_senha() { "Digite sua senha na janela que o sistema abriu." } else { "Só um instante." };
-                (n, format!("Instalando o Cerne {}", n.versao), nota(que))
+                botoes = botoes.child(depois(t!("Continuar usando"), cx));
+                let que = if n.instalacao.pede_senha() { t!("Digite sua senha na janela que o sistema abriu.") } else { t!("Só um instante.") };
+                (n, tf!("Instalando o Cerne {}", n.versao), nota(que))
             }
             Fase::Pronta(n) => {
-                botoes = botoes.child(depois("Mais tarde", cx)).child(principal().id("atualizacao-reiniciar").child("Reiniciar agora").on_click(cx.listener(|t, _, _, cx| t.reiniciar_atualizado(cx))));
-                let mut corpo = div().flex().flex_col().gap_2().child(nota("Está instalado. O Cerne fecha e abre de novo já na versão nova; se preferir depois, ela vale na próxima vez que você abrir."));
+                botoes = botoes.child(depois(t!("Mais tarde"), cx)).child(principal().id("atualizacao-reiniciar").child(t!("Reiniciar agora")).on_click(cx.listener(|t, _, _, cx| t.reiniciar_atualizado(cx))));
+                let mut corpo = div().flex().flex_col().gap_2().child(nota(t!("Está instalado. O Cerne fecha e abre de novo já na versão nova; se preferir depois, ela vale na próxima vez que você abrir.")));
                 if !self.turnos.is_empty() {
-                    corpo = corpo.child(div().id("atualizacao-ocupado").style("color: var(--ambar); font-size: 14px; font-weight: 600").child("O agente está trabalhando: reiniciar agora interrompe."));
+                    corpo = corpo.child(div().id("atualizacao-ocupado").style("color: var(--ambar); font-size: 14px; font-weight: 600").child(t!("O agente está trabalhando: reiniciar agora interrompe.")));
                 } else if !self.rascunho.trim().is_empty() || !self.anexos.is_empty() {
-                    corpo = corpo.child(div().id("atualizacao-rascunho").style("color: var(--ambar); font-size: 14px; font-weight: 600").child("O que está na caixa de texto ainda não foi enviado e se perde ao reiniciar."));
+                    corpo = corpo.child(div().id("atualizacao-rascunho").style("color: var(--ambar); font-size: 14px; font-weight: 600").child(t!("O que está na caixa de texto ainda não foi enviado e se perde ao reiniciar.")));
                 }
-                (n, format!("O Cerne {} está pronto", n.versao), corpo)
+                (n, tf!("O Cerne {} está pronto", n.versao), corpo)
             }
         };
         let mostra_notas = matches!(a.fase, Fase::Ha(_) | Fase::Baixando(..)) && !nova.notas.is_empty();
@@ -238,7 +239,7 @@ impl Tela {
             .style("background-color: var(--fundo); border: 1px solid var(--botao-borda); border-radius: 14px; padding: 22px 24px; font-size: 15px; line-height: 1.5")
             .child(div().style("font-size: 18px; font-weight: 600").child(cabeca))
             .child(corpo)
-            .children(mostra_notas.then(|| div().flex().flex_col().gap_1().min_h(px(0.0)).child(div().style("font-size: 14px; font-weight: 600").child("O que mudou"))
+            .children(mostra_notas.then(|| div().flex().flex_col().gap_1().min_h(px(0.0)).child(div().style("font-size: 14px; font-weight: 600").child(t!("O que mudou")))
                 .child(div().id("atualizacao-notas").max_h(px(260.0)).overflow_y_scroll().style("scrollbar-width: thin; background-color: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; padding: 4px 16px; font-size: 14px; overflow-wrap: anywhere")
                     .children(crate::markdown::desenhar(&crate::markdown::ler(&nova.notas))))))
             .children((!a.erro.is_empty()).then(|| div().id("atualizacao-erro").style("color: var(--vermelho); font-size: 14px; overflow-wrap: anywhere").child(a.erro.clone())))
@@ -251,19 +252,19 @@ impl Tela {
         let a = &self.atualizacao;
         let sim = self.procura_ao_abrir();
         let acao = match &a.fase {
-            Fase::Nada => principal().id("atualizacao-procurar").child("Procurar agora").on_click(cx.listener(|t, _, _, cx| t.procurar_atualizacao(Origem::padrao(), true, cx))),
-            Fase::Procurando => nota("Procurando…"),
-            _ => principal().id("atualizacao-ver").child("Ver a versão nova").on_click(cx.listener(|t, _, _, cx| t.mostrar_atualizacao(true, cx))),
+            Fase::Nada => principal().id("atualizacao-procurar").child(t!("Procurar agora")).on_click(cx.listener(|t, _, _, cx| t.procurar_atualizacao(Origem::padrao(), true, cx))),
+            Fase::Procurando => nota(t!("Procurando…")),
+            _ => principal().id("atualizacao-ver").child(t!("Ver a versão nova")).on_click(cx.listener(|t, _, _, cx| t.mostrar_atualizacao(true, cx))),
         };
         coluna()
-            .child(titulo("Atualizações"))
-            .child(div().id("atualizacao-versao").child(format!("Versão instalada: {VERSAO}")))
+            .child(titulo(t!("Atualizações")))
+            .child(div().id("atualizacao-versao").child(tf!("Versão instalada: {VERSAO}")))
             .child(div().flex().child(acao))
             .children((!a.situacao.is_empty()).then(|| div().id("atualizacao-situacao").style("overflow-wrap: anywhere").child(a.situacao.clone())))
-            .child(opcao("atualizacao-ao-abrir", sim, "Procurar quando o Cerne abre", "Consulta a página de versões do Cerne no GitHub. Nada é baixado sem você confirmar, e nada sobre você ou suas conversas é enviado.")
+            .child(opcao("atualizacao-ao-abrir", sim, t!("Procurar quando o Cerne abre"), t!("Consulta a página de versões do Cerne no GitHub. Nada é baixado sem você confirmar, e nada sobre você ou suas conversas é enviado."))
                 .on_click(cx.listener(move |t, _, _, cx| {
                     if let Err(e) = t.banco.guardar_preferencia("procurar_atualizacao", if sim { "nao" } else { "sim" }) {
-                        t.aviso = format!("Não consegui guardar a escolha: {e:#}");
+                        t.aviso = tf!("Não consegui guardar a escolha: {e:#}");
                     }
                     cx.notify();
                 })))

@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::agente::ferramentas::{ESCREVEM, LISTA};
 use crate::db::Medida;
 use crate::markdown::MONO;
+use crate::lingua::{Texto, fixo, t, tf};
 
 /// Quantas linhas de um comando e da saída dele aparecem sem expandir.
 const LINHAS: usize = 4;
@@ -17,73 +18,73 @@ pub const TETO: usize = 50_000;
 const LINHAS_DO_DIFF: usize = 600;
 
 /// Os nomes amigáveis do Cerne Code (`toolLabels`).
-const ROTULOS: [(&str, &str); 55] = [
-    ("web_search", "Buscou na web"),
-    ("web_fetch", "Leu uma página da web"),
-    ("load_skill", "Carregou uma skill"),
-    ("read_skill_details", "Leu a descrição completa de uma skill"),
-    ("search_skills", "Procurou skills"),
-    ("create_skill", "Criou uma skill"),
-    ("improve_skill", "Melhorou uma skill"),
-    ("create_program", "Criou um programa"),
-    ("update_program", "Atualizou um programa"),
-    ("read_program", "Leu um programa"),
-    ("run_program", "Rodou um programa"),
-    ("ask", "Perguntou algo pra você"),
-    ("read_file", "Leu um arquivo"),
-    ("list_dir", "Listou uma pasta"),
-    ("grep", "Buscou um padrão nos arquivos"),
-    ("glob", "Procurou arquivos pelo nome"),
-    ("ast_grep", "Buscou na estrutura do código"),
-    ("run_command", "Executou um comando"),
-    ("check_background_output", "Conferiu um processo em segundo plano"),
-    ("stop_background", "Encerrou um processo em segundo plano"),
-    ("list_background", "Listou processos em segundo plano"),
-    ("write_file", "Criou/sobrescreveu um arquivo"),
-    ("edit_file", "Editou um arquivo"),
-    ("ast_edit", "Reescreveu estrutura de código"),
-    ("task", "Delegou a um sub-agente"),
-    ("verify_completion", "Verificou a conclusão da tarefa"),
-    (LISTA, "Atualizou a lista de tarefas"),
-    ("remember", "Guardou algo na memória geral"),
-    ("update_session_memory", "Atualizou a memória da sessão"),
-    ("generate_image", "Gerou uma imagem"),
-    ("computer_use_screenshot", "Capturou a tela"),
-    ("computer_use_click", "Clicou na tela"),
-    ("computer_use_grid_screenshot", "Capturou a tela com grade numerada"),
-    ("computer_use_grid_click", "Clicou numa célula da grade"),
-    ("computer_use_grid_move", "Moveu o mouse para uma célula da grade"),
-    ("computer_use_type_text", "Digitou texto na tela"),
-    ("computer_use_press_key", "Pressionou tecla"),
-    ("computer_use_list_windows", "Listou janelas abertas"),
-    ("computer_use_focus_window", "Trouxe uma janela pro primeiro plano"),
-    ("computer_use_scroll", "Rolou a tela"),
-    ("computer_use_authorize", "Autorizou aplicação"),
-    ("computer_use_snapshot", "Leu árvore de acessibilidade"),
-    ("computer_use_find", "Buscou elemento (AX)"),
-    ("computer_use_get", "Leu propriedades do elemento"),
-    ("computer_use_element_action", "Agiu em elemento (AX)"),
-    ("computer_use_wait", "Esperou elemento"),
-    ("computer_use_window", "Operou janela"),
-    ("computer_use_list_apps", "Listou aplicativos"),
-    ("computer_use_list_displays", "Listou monitores"),
-    ("computer_use_launch", "Abriu aplicativo"),
-    ("computer_use_close_app", "Fechou aplicativo"),
-    ("create_excel", "Criou planilha Excel"),
-    ("create_word", "Criou documento Word"),
-    ("create_pdf", "Criou documento PDF"),
-    ("create_pptx", "Criou apresentação PowerPoint"),
+const ROTULOS: [(&str, Texto); 55] = [
+    ("web_search", fixo!("Buscou na web")),
+    ("web_fetch", fixo!("Leu uma página da web")),
+    ("load_skill", fixo!("Carregou uma skill")),
+    ("read_skill_details", fixo!("Leu a descrição completa de uma skill")),
+    ("search_skills", fixo!("Procurou skills")),
+    ("create_skill", fixo!("Criou uma skill")),
+    ("improve_skill", fixo!("Melhorou uma skill")),
+    ("create_program", fixo!("Criou um programa")),
+    ("update_program", fixo!("Atualizou um programa")),
+    ("read_program", fixo!("Leu um programa")),
+    ("run_program", fixo!("Rodou um programa")),
+    ("ask", fixo!("Perguntou algo pra você")),
+    ("read_file", fixo!("Leu um arquivo")),
+    ("list_dir", fixo!("Listou uma pasta")),
+    ("grep", fixo!("Buscou um padrão nos arquivos")),
+    ("glob", fixo!("Procurou arquivos pelo nome")),
+    ("ast_grep", fixo!("Buscou na estrutura do código")),
+    ("run_command", fixo!("Executou um comando")),
+    ("check_background_output", fixo!("Conferiu um processo em segundo plano")),
+    ("stop_background", fixo!("Encerrou um processo em segundo plano")),
+    ("list_background", fixo!("Listou processos em segundo plano")),
+    ("write_file", fixo!("Criou/sobrescreveu um arquivo")),
+    ("edit_file", fixo!("Editou um arquivo")),
+    ("ast_edit", fixo!("Reescreveu estrutura de código")),
+    ("task", fixo!("Delegou a um sub-agente")),
+    ("verify_completion", fixo!("Verificou a conclusão da tarefa")),
+    (LISTA, fixo!("Atualizou a lista de tarefas")),
+    ("remember", fixo!("Guardou algo na memória geral")),
+    ("update_session_memory", fixo!("Atualizou a memória da sessão")),
+    ("generate_image", fixo!("Gerou uma imagem")),
+    ("computer_use_screenshot", fixo!("Capturou a tela")),
+    ("computer_use_click", fixo!("Clicou na tela")),
+    ("computer_use_grid_screenshot", fixo!("Capturou a tela com grade numerada")),
+    ("computer_use_grid_click", fixo!("Clicou numa célula da grade")),
+    ("computer_use_grid_move", fixo!("Moveu o mouse para uma célula da grade")),
+    ("computer_use_type_text", fixo!("Digitou texto na tela")),
+    ("computer_use_press_key", fixo!("Pressionou tecla")),
+    ("computer_use_list_windows", fixo!("Listou janelas abertas")),
+    ("computer_use_focus_window", fixo!("Trouxe uma janela pro primeiro plano")),
+    ("computer_use_scroll", fixo!("Rolou a tela")),
+    ("computer_use_authorize", fixo!("Autorizou aplicação")),
+    ("computer_use_snapshot", fixo!("Leu árvore de acessibilidade")),
+    ("computer_use_find", fixo!("Buscou elemento (AX)")),
+    ("computer_use_get", fixo!("Leu propriedades do elemento")),
+    ("computer_use_element_action", fixo!("Agiu em elemento (AX)")),
+    ("computer_use_wait", fixo!("Esperou elemento")),
+    ("computer_use_window", fixo!("Operou janela")),
+    ("computer_use_list_apps", fixo!("Listou aplicativos")),
+    ("computer_use_list_displays", fixo!("Listou monitores")),
+    ("computer_use_launch", fixo!("Abriu aplicativo")),
+    ("computer_use_close_app", fixo!("Fechou aplicativo")),
+    ("create_excel", fixo!("Criou planilha Excel")),
+    ("create_word", fixo!("Criou documento Word")),
+    ("create_pdf", fixo!("Criou documento PDF")),
+    ("create_pptx", fixo!("Criou apresentação PowerPoint")),
 ];
 
 const COM_ARQUIVO: [&str; 7] = ["read_file", "write_file", "edit_file", "ast_edit", "ast_grep", "list_dir", "grep"];
 
 fn rotulo(ferramenta: &str) -> String {
     if let Some((_, r)) = ROTULOS.iter().find(|r| r.0 == ferramenta) {
-        return (*r).into();
+        return r.t().into();
     }
     match ferramenta.strip_prefix("mcp__").and_then(|r| r.split_once("__")) {
-        Some((_, nome)) => format!("Chamou ferramenta MCP: {nome}"),
-        None => format!("Executou {ferramenta}"),
+        Some((_, nome)) => tf!("Chamou ferramenta MCP: {nome}"),
+        None => tf!("Executou {ferramenta}"),
     }
 }
 
@@ -206,13 +207,13 @@ impl Passo {
                     .child(if vazio { dica.to_string() } else { texto.to_string() }))
         };
         cartao
-            .child(bloco("IN", &self.entrada, "sem argumentos", true))
-            .child(bloco("OUT", self.saida.as_deref().unwrap_or_default(), if self.saida.is_some() { "sem saída" } else { "Processando…" }, false))
+            .child(bloco("IN", &self.entrada, t!("sem argumentos"), true))
+            .child(bloco("OUT", self.saida.as_deref().unwrap_or_default(), if self.saida.is_some() { t!("sem saída") } else { t!("Processando…") }, false))
     }
 
     fn lista(&self) -> Div {
         let mut cartao = div().style("margin: 6px 0; background-color: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 14px; font-size: 14px; line-height: 1.5")
-            .child(div().style("font-weight: 600; margin-bottom: 4px").child("Lista de tarefas"));
+            .child(div().style("font-weight: 600; margin-bottom: 4px").child(t!("Lista de tarefas")));
         for (estado, texto) in &self.tarefas {
             let (marca, cor, estilo) = match estado.as_str() {
                 "completed" => ("✓", "verde", "color: var(--suave); text-decoration: line-through"),
@@ -245,7 +246,7 @@ pub fn desenhar_diff(diff: &str) -> Div {
         caixa = caixa.child(div().style("padding: 0 20px 0 9px").style(estilo).child(if l.is_empty() { "\u{a0}".to_string() } else { l.to_string() }));
     }
     if total > LINHAS_DO_DIFF {
-        caixa = caixa.child(div().style("padding: 4px 9px; color: var(--suave)").child(format!("… mais {} linhas", total - LINHAS_DO_DIFF)));
+        caixa = caixa.child(div().style("padding: 4px 9px; color: var(--suave)").child(tf!("… mais {} linhas", total - LINHAS_DO_DIFF)));
     }
     caixa
 }

@@ -8,6 +8,7 @@ use tokio::process::{Child, Command};
 
 use super::*;
 use crate::provedor::imagem::{self, Servidor};
+use crate::lingua::{t, tf};
 
 /// Papéis das mensagens da geração direta. O modelo nunca as recebe (ver `Banco::para_o_modelo`).
 pub const PEDIDO: &str = "midia-pedido";
@@ -80,7 +81,7 @@ impl Servidores {
         }
         let pasta = Path::new(&s.working_dir);
         if !pasta.is_dir() {
-            bail!("a pasta do servidor de imagem não existe: {}", s.working_dir);
+            bail!(tf!("a pasta do servidor de imagem não existe: {}", s.working_dir));
         }
         if let Some(p) = registro.parent() {
             std::fs::create_dir_all(p)?;
@@ -97,21 +98,21 @@ impl Servidores {
             .stdout(saida.try_clone()?)
             .stderr(saida);
         shell::apply_process_group(&mut cmd);
-        let mut filho = Filho(cmd.spawn().context("não consegui iniciar o `uv`: confira se está instalado e no PATH")?);
+        let mut filho = Filho(cmd.spawn().context(t!("não consegui iniciar o `uv`: confira se está instalado e no PATH"))?);
         let http = reqwest::Client::new();
         let limite = Instant::now() + Duration::from_secs(30);
         loop {
             let responde = http.get(format!("http://127.0.0.1:{}/health", s.port)).timeout(Duration::from_secs(2)).send().await.is_ok_and(|r| r.status().is_success());
             // conferido depois da resposta: ela pode ser de outro programa na mesma porta
             if !filho.vivo() {
-                bail!("o servidor de imagem fechou logo ao iniciar. Veja se a porta {} já está em uso e se `uv sync` já rodou na pasta. Registro: {}\n{}", s.port, registro.display(), fim_do_registro(registro));
+                bail!(tf!("o servidor de imagem fechou logo ao iniciar. Veja se a porta {} já está em uso e se `uv sync` já rodou na pasta. Registro: {}\n{}", s.port, registro.display(), fim_do_registro(registro)));
             }
             if responde {
                 self.filhos.lock().unwrap().insert(s.id.clone(), filho);
                 return Ok(());
             }
             if Instant::now() >= limite {
-                bail!("o servidor de imagem não respondeu em 30 s na porta {}. Registro: {}\n{}", s.port, registro.display(), fim_do_registro(registro));
+                bail!(tf!("o servidor de imagem não respondeu em 30 s na porta {}. Registro: {}\n{}", s.port, registro.display(), fim_do_registro(registro)));
             }
             tokio::time::sleep(Duration::from_millis(400)).await;
         }
@@ -137,10 +138,10 @@ pub async fn gerar(amb: &Ambiente, prompt: &str, imagens: &[String], n: u32, avi
     if let Some(s) = servidores.iter().find(|s| s.id == g.servidor)
         && !amb.servidores.rodando(&s.id)
     {
-        avisar(Evento::Estado(format!("Iniciando {}…", s.label)));
+        avisar(Evento::Estado(tf!("Iniciando {}…", s.label)));
         amb.servidores.iniciar(s, &registro(&amb.pasta, &s.id)).await?;
     }
-    avisar(Evento::Estado("Gerando imagem…".into()));
+    avisar(Evento::Estado(t!("Gerando imagem…").into()));
     let g2 = g.clone();
     let l = tokio::task::spawn_blocking(move || g2.ligar(&conexoes)).await??;
     imagem::gerar(&l, &g.model, prompt, imagens, n, &g.parameters).await
@@ -208,13 +209,13 @@ pub async fn direto(amb: Arc<Ambiente>, sessao: String, prompt: String, imagens:
             let novas = gerar(&amb, &prompt, &imagens, 1, avisar.as_ref()).await?;
             let (salvas, novas) = guardar(&amb, &s, &prompt, novas).await?;
             let texto = match salvas {
-                Ok(c) => c.iter().map(|c| format!("Salva em `{}`", c.display())).collect::<Vec<_>>().join("\n\n"),
-                Err(e) => format!("Não consegui salvar em disco: {e:#}"),
+                Ok(c) => c.iter().map(|c| tf!("Salva em `{}`", c.display())).collect::<Vec<_>>().join("\n\n"),
+                Err(e) => tf!("Não consegui salvar em disco: {e:#}"),
             };
             anyhow::Ok(ChatMessage { images: novas, ..mensagem(RESULTADO, texto) })
         };
         // o erro fica na conversa, junto do pedido
-        let m = feito.await.unwrap_or_else(|e| mensagem(RESULTADO, format!("Não consegui gerar a imagem.\n\n```\n{e:#}\n```")));
+        let m = feito.await.unwrap_or_else(|e| mensagem(RESULTADO, tf!("Não consegui gerar a imagem.\n\n```\n{e:#}\n```")));
         Banco::abrir(&amb.banco)?.acrescentar(&sessao, &m)?;
         avisar(Evento::Gravou);
         Ok(())

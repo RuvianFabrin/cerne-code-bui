@@ -13,6 +13,7 @@ use tokio::sync::Notify;
 use super::memoria_sessao::MEMORY_TOOL;
 use super::{Ambiente, Avisar, Evento, conduzir, contexto, laco, mensagem};
 use crate::db::Banco;
+use crate::lingua::{t, tf};
 
 /// Igual ao do Cerne Code: não alterar.
 /// Instruções da fila (só entram quando a fila está ligada na sessão).
@@ -89,9 +90,9 @@ fn item_prompt_text(item: &Value) -> Result<String> {
         (None, Some(d)) => Ok(d.to_string()),
         (Some(t), None) => Ok(t.to_string()),
         (None, None) => Err(anyhow!(
-            "item {} sem \"titulo\" nem \"descricao\" — nada pra mandar pro modelo",
+            tf!("item {} sem \"titulo\" nem \"descricao\" — nada pra mandar pro modelo",
             id(item)
-        )),
+        ))),
     }
 }
 
@@ -120,10 +121,10 @@ pub struct Item {
 
 impl Fila {
     pub fn ler(caminho: &Path) -> Result<Self> {
-        let texto = std::fs::read_to_string(caminho).map_err(|e| anyhow!("Não foi possível ler {}: {e}", caminho.display()))?;
-        let raiz: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| anyhow!("JSON inválido em {}: {e}", caminho.display()))?;
+        let texto = std::fs::read_to_string(caminho).map_err(|e| anyhow!(tf!("Não foi possível ler {}: {e}", caminho.display())))?;
+        let raiz: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| anyhow!(tf!("JSON inválido em {}: {e}", caminho.display())))?;
         if raiz.as_array().or(raiz["tarefas"].as_array()).is_none() {
-            return Err(anyhow!("{} não tem a lista \"tarefas\" (esperado {{\"tarefas\": [...]}} ou uma lista na raiz)", caminho.display()));
+            return Err(anyhow!(tf!("{} não tem a lista \"tarefas\" (esperado {{\"tarefas\": [...]}} ou uma lista na raiz)", caminho.display())));
         }
         Ok(Self { caminho: caminho.into(), raiz })
     }
@@ -159,11 +160,11 @@ impl Fila {
     /// Escreve ao lado e troca: uma queda no meio não deixa o arquivo pela metade.
     fn gravar(&self) -> Result<()> {
         let alvo = self.caminho.canonicalize()?;
-        let nome = alvo.file_name().context("caminho da fila sem nome de arquivo")?.to_string_lossy();
+        let nome = alvo.file_name().context(t!("caminho da fila sem nome de arquivo"))?.to_string_lossy();
         let novo = alvo.with_file_name(format!(".{nome}.{}.tmp", std::process::id()));
         std::fs::write(&novo, serde_json::to_string_pretty(&self.raiz)? + "\n")?;
         std::fs::set_permissions(&novo, std::fs::metadata(&alvo)?.permissions())?;
-        std::fs::rename(&novo, &alvo).with_context(|| format!("gravando {}", alvo.display()))
+        std::fs::rename(&novo, &alvo).with_context(|| tf!("gravando {}", alvo.display()))
     }
 }
 
@@ -194,23 +195,22 @@ async fn percorrer(amb: &Ambiente, sessao: &str, avisar: &Avisar, parcial: &Mute
     let mut feitas = 0;
     loop {
         let s = Banco::abrir(&amb.banco)?.sessao(sessao)?;
-        let caminho = PathBuf::from(s.config.plain_queue_path.as_deref().context("Informe o caminho do arquivo JSON da fila.")?);
+        let caminho = PathBuf::from(s.config.plain_queue_path.as_deref().context(t!("Informe o caminho do arquivo JSON da fila."))?);
         let fila = Fila::ler(&caminho)?;
         let Some(i) = fila.proxima() else {
-            avisar(Evento::Aviso(format!("Fila concluída: {feitas} {} para testar.", if feitas == 1 { "item foi" } else { "itens foram" })));
+            avisar(Evento::Aviso(tf!("Fila concluída: {feitas} {} para testar.", if feitas == 1 { t!("item foi") } else { t!("itens foram") })));
             return Ok(());
         };
         let tarefa = fila.tarefas()[i].clone();
         let (item, texto) = (id(&tarefa), item_prompt_text(&tarefa)?);
-        let prefixo = format!("Fila {}/{}, item {item}", i + 1, fila.tarefas().len());
+        let prefixo = tf!("Fila {}/{}, item {item}", i + 1, fila.tarefas().len());
         let fora = avisar.clone();
         let avisar: Avisar = Arc::new(move |e| match e {
             Evento::Estado(estado) => fora(Evento::Estado(format!("{prefixo}: {estado}"))),
             e => fora(e),
         });
         if !memoria_do_pc(&avisar).await {
-            avisar(Evento::Aviso(format!(
-                "Fila parada: memória disponível abaixo de {MIN_AVAILABLE_MEMORY_GB} GB por {} minutos. Libere memória ou reinicie o servidor do modelo e retome; o item {item} continua \"fazer\".",
+            avisar(Evento::Aviso(tf!("Fila parada: memória disponível abaixo de {MIN_AVAILABLE_MEMORY_GB} GB por {} minutos. Libere memória ou reinicie o servidor do modelo e retome; o item {item} continua \"fazer\".",
                 MEMORY_WAIT_CHECKS / 2
             )));
             return Ok(());
@@ -230,12 +230,12 @@ async fn percorrer(amb: &Ambiente, sessao: &str, avisar: &Avisar, parcial: &Mute
             }
         }
         if !confirmado {
-            avisar(Evento::Aviso(format!("Fila parada: o item {item} não foi confirmado como concluído depois de {CONFIRM_RETRIES} tentativas e continua \"fazer\".")));
+            avisar(Evento::Aviso(tf!("Fila parada: o item {item} não foi confirmado como concluído depois de {CONFIRM_RETRIES} tentativas e continua \"fazer\".")));
             return Ok(());
         }
         Fila::concluir(&caminho, &tarefa)?;
         feitas += 1;
-        avisar(Evento::Estado("salvando a memória da sessão…".into()));
+        avisar(Evento::Estado(t!("salvando a memória da sessão…").into()));
         volta(amb, sessao, &avisar, parcial, &memory_save_prompt(&item, ctx_fixo)).await?;
         // com o Ctx fixo o envio já é limitado: vai direto ao próximo item
         if !ctx_fixo {
@@ -266,7 +266,7 @@ async fn memoria_do_pc(avisar: &Avisar) -> bool {
         if !baixa() {
             return true;
         }
-        avisar(Evento::Estado(format!("esperando memória livre ({:.1} GB)…", memoria_disponivel_gb().unwrap_or(0.0))));
+        avisar(Evento::Estado(tf!("esperando memória livre ({:.1} GB)…", memoria_disponivel_gb().unwrap_or(0.0))));
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
     }
     !baixa()

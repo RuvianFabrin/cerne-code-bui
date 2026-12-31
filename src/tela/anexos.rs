@@ -7,6 +7,7 @@ use crate::agente::mensagem;
 use crate::anexos::{self, Conteudo};
 use crate::models::ChatMessage;
 use crate::provedor;
+use crate::lingua::{t, tf};
 
 pub(super) struct Anexo {
     id: u32,
@@ -64,7 +65,7 @@ impl Tela {
         let (tela, envio) = (cx.entity(), cx.ui_sender());
         self.fios.spawn_blocking(move || {
             if let Ok(i) = arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
-                envio.send(move |cx| tela.update(cx, |t, cx| t.ler_anexo("imagem colada".into(), move || anexos::colada(i.width, i.height, i.bytes.into_owned()), cx)));
+                envio.send(move |cx| tela.update(cx, |t, cx| t.ler_anexo(t!("imagem colada").into(), move || anexos::colada(i.width, i.height, i.bytes.into_owned()), cx)));
             }
         });
     }
@@ -146,14 +147,14 @@ impl Tela {
                     match r {
                         Ok(ve) => {
                             if ve && let Err(e) = t.banco.guardar_que_ve(&conexao, &modelo) {
-                                t.aviso = format!("Não consegui gravar: {e:#}");
+                                t.aviso = tf!("Não consegui gravar: {e:#}");
                             }
                             t.visao.insert(chave, Some(ve));
                         }
                         Err(e) => {
                             t.visao.remove(&chave);
                             t.enviar_depois = false;
-                            t.aviso = format!("Não consegui saber se o modelo aceita imagens: {e:#}");
+                            t.aviso = tf!("Não consegui saber se o modelo aceita imagens: {e:#}");
                         }
                     }
                     t.retomar_envio(cx);
@@ -178,12 +179,12 @@ impl Tela {
             match &a.estado {
                 Estado::Pronto(c, _) if c.e_imagem => imagens.extend(c.imagens.iter().cloned()),
                 Estado::Lendo => {
-                    self.aviso = "Envio assim que terminar de ler os anexos.".into();
+                    self.aviso = t!("Envio assim que terminar de ler os anexos.").into();
                     self.enviar_depois = true;
                     return None;
                 }
                 _ => {
-                    self.aviso = format!("O gerador só recebe imagens: tire o anexo {}.", a.nome);
+                    self.aviso = tf!("O gerador só recebe imagens: tire o anexo {}.", a.nome);
                     return None;
                 }
             }
@@ -194,17 +195,17 @@ impl Tela {
     /// A mensagem do usuário com os anexos, no formato do Cerne Code, e um aviso se algo ficou de fora.
     pub(super) fn montar(&mut self, sessao: &str, texto: &str, cx: &mut Context<Self>) -> Envio {
         if self.anexos.iter().any(|a| matches!(a.estado, Estado::Erro(_))) {
-            return Envio::Recusado("Tire o anexo que não consegui ler e envie de novo.".into());
+            return Envio::Recusado(t!("Tire o anexo que não consegui ler e envie de novo.").into());
         }
         if self.anexos.iter().any(|a| matches!(a.estado, Estado::Lendo)) {
-            self.aviso = "Envio assim que terminar de ler os anexos.".into();
+            self.aviso = t!("Envio assim que terminar de ler os anexos.").into();
             return Envio::Depois;
         }
         let ve = !self.tem_figuras() || match self.ve_imagens() {
             Some(v) => v,
             None => {
                 self.conferir_visao(cx);
-                self.aviso = "Envio assim que souber se o modelo aceita imagens.".into();
+                self.aviso = t!("Envio assim que souber se o modelo aceita imagens.").into();
                 return Envio::Depois;
             }
         };
@@ -213,7 +214,7 @@ impl Tela {
         for a in &self.anexos {
             let Estado::Pronto(c, _) = &a.estado else { continue };
             if c.e_imagem && !ve {
-                return Envio::Recusado("Este modelo não aceita imagens: tire a imagem ou escolha outro modelo.".into());
+                return Envio::Recusado(t!("Este modelo não aceita imagens: tire a imagem ou escolha outro modelo.").into());
             }
             if ve {
                 m.images.extend(c.imagens.iter().cloned());
@@ -234,11 +235,11 @@ impl Tela {
         let junto = |partes: Vec<String>| partes.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n");
         if !blocos.is_empty() {
             // sem o clipe do Cerne Code, que a fonte do BUI não tem
-            m.display_content = Some(junto(vec![texto.into(), format!("Anexos: {}", nomes.join("  ·  "))]));
+            m.display_content = Some(junto(vec![texto.into(), tf!("Anexos: {}", nomes.join("  ·  "))]));
         }
         blocos.push(texto.into());
         m.content = junto(blocos);
-        let aviso = if fora > 0 { format!("Enviado sem as {fora} figuras dos documentos: este modelo não aceita imagens.") } else { String::new() };
+        let aviso = if fora > 0 { tf!("Enviado sem as {fora} figuras dos documentos: este modelo não aceita imagens.") } else { String::new() };
         Envio::Pronto(Box::new(m), aviso)
     }
 
@@ -255,9 +256,9 @@ impl Tela {
         let mut fila = div().id("anexos").flex().flex_wrap().gap_2().when(self.anexos.len() > 6, |d| d.max_h(px(150.0)).overflow_y_scroll().style("scrollbar-width: thin"));
         for a in &self.anexos {
             let (detalhe, cor, borda) = match &a.estado {
-                Estado::Lendo => ("lendo…".into(), "suave", "borda"),
+                Estado::Lendo => (t!("lendo…").into(), "suave", "borda"),
                 Estado::Erro(e) => (e.clone(), "vermelho", "vermelho"),
-                Estado::Pronto(c, _) if c.e_imagem => ("imagem".into(), "suave", "borda"),
+                Estado::Pronto(c, _) if c.e_imagem => (t!("imagem").into(), "suave", "borda"),
                 Estado::Pronto(c, _) => (resumo(c), "suave", "borda"),
             };
             let miniatura = match &a.estado {
@@ -275,7 +276,7 @@ impl Tela {
                             .child(div().style(format!("color: var(--{cor}); font-size: 12px; overflow-wrap: anywhere")).child(detalhe)),
                     )
                     .child(
-                        div().id(format!("tirar-anexo{id}")).attr("role", "button").attr("aria-label", "Tirar anexo").flex_shrink_0().cursor_pointer()
+                        div().id(format!("tirar-anexo{id}")).attr("role", "button").attr("aria-label", t!("Tirar anexo")).flex_shrink_0().cursor_pointer()
                             .style("color: var(--suave); border-radius: 6px; padding: 2px 7px; font-size: 16px; user-select: none").child("×")
                             .on_click(cx.listener(move |t, _, _, cx| t.tirar_anexo(id, cx))),
                     ),
@@ -283,7 +284,7 @@ impl Tela {
         }
         let nao_ve = !self.imagem_direta && self.ve_imagens() == Some(false) && self.tem_figuras();
         Some(div().pb_2().child(fila).children(nao_ve.then(|| {
-            div().style("color: var(--vermelho); font-size: 13px; padding-top: 6px").child("Este modelo não aceita imagens. Dos documentos, vai só o texto.")
+            div().style("color: var(--vermelho); font-size: 13px; padding-top: 6px").child(t!("Este modelo não aceita imagens. Dos documentos, vai só o texto."))
         })))
     }
 }
@@ -291,14 +292,14 @@ impl Tela {
 fn resumo(c: &Conteudo) -> String {
     let n = c.texto.trim().chars().count();
     let texto = match n {
-        0 => "sem texto".to_string(),
-        1..1000 => format!("{n} caracteres"),
-        _ => format!("{} mil caracteres", n / 1000),
+        0 => t!("sem texto").to_string(),
+        1..1000 => tf!("{n} caracteres"),
+        _ => tf!("{} mil caracteres", n / 1000),
     };
     match c.imagens.len() {
         0 => texto,
-        1 => texto + ", 1 figura",
-        f => format!("{texto}, {f} figuras"),
+        1 => texto + t!(", 1 figura"),
+        f => tf!("{texto}, {f} figuras"),
     }
 }
 
@@ -306,7 +307,7 @@ fn resumo(c: &Conteudo) -> String {
 pub(crate) fn imagem((arq, l, a): &Miniatura, max_l: f32, max_a: f32) -> Div {
     let (l, a) = (*l as f32, *a as f32);
     let f = (max_l / l).min(max_a / a).min(1.0);
-    img().src(arq.clone()).alt("imagem anexada").flex_shrink_0().w(px((l * f).max(1.0))).h(px((a * f).max(1.0))).style("border-radius: 6px")
+    img().src(arq.clone()).alt(t!("imagem anexada")).flex_shrink_0().w(px((l * f).max(1.0))).h(px((a * f).max(1.0))).style("border-radius: 6px")
 }
 
 /// A pasta de onde partir ao escolher anexos: a do último, se ainda existe.

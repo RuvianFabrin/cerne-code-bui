@@ -18,6 +18,7 @@ use super::boca::Boca;
 use super::idioma::Idioma;
 use super::som::{self, Som};
 use super::{Aviso, Avisar, CAPTA_TUDO, Captacao, texto};
+use crate::lingua::{t, tf};
 
 const TAXA: usize = 16_000;
 /// O detector decide a cada 32 ms.
@@ -91,7 +92,7 @@ fn escutar(pasta: &Path, escolha: Escolha, captacao: Arc<Captacao>, boca: &Boca,
         let som = match chegada.recv_timeout(Duration::from_secs(4)) {
             _ if fim.load(SeqCst) => return Ok(()),
             Ok(s) => s,
-            Err(RecvTimeoutError::Timeout) => bail!("o microfone parou de mandar som"),
+            Err(RecvTimeoutError::Timeout) => bail!(t!("o microfone parou de mandar som")),
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
         let mut fatos = Vec::new();
@@ -107,7 +108,7 @@ fn escutar(pasta: &Path, escolha: Escolha, captacao: Arc<Captacao>, boca: &Boca,
                 // trocou de fone: tenta o que for o padrão agora
                 tentativas += 1;
                 if tentativas > 5 {
-                    bail!("o microfone parou: {porque}");
+                    bail!(tf!("o microfone parou: {porque}"));
                 }
                 std::thread::sleep(Duration::from_millis(400));
                 let (m, taxa) = som::microfone(envio.clone())?;
@@ -186,7 +187,7 @@ impl Ouvido {
             num_threads: 1,
             ..Default::default()
         };
-        let vad = VoiceActivityDetector::create(&c, MAIOR_FALA + 20.0).context("não consegui carregar o detector de fala; baixe de novo em Configurações, aba Voz")?;
+        let vad = VoiceActivityDetector::create(&c, MAIOR_FALA + 20.0).context(t!("não consegui carregar o detector de fala; baixe de novo em Configurações, aba Voz"))?;
         Ok(Self {
             apm: cancelador(taxa), taxa, cru: Vec::new(), tocado: Vec::new(), limpo: Vec::new(), vad, captacao, volumes: VecDeque::new(), sem_contar: 0, antes: VecDeque::new(),
             fala: None, seguidas: 0, ultima: 0, valem: HashSet::new(), pronta: None,
@@ -195,7 +196,7 @@ impl Ouvido {
 
     fn trocar_taxa(&mut self, taxa: u32) -> Result<()> {
         if taxa < 8_000 {
-            bail!("o microfone grava numa taxa baixa demais ({taxa} Hz)");
+            bail!(tf!("o microfone grava numa taxa baixa demais ({taxa} Hz)"));
         }
         (self.apm, self.taxa) = (cancelador(taxa), taxa);
         self.cru.clear();
@@ -348,10 +349,10 @@ impl Whisper {
     pub fn abrir(modelo: &Path, idioma: Idioma) -> Result<Self> {
         #[cfg(target_arch = "x86_64")]
         if !(is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") && is_x86_feature_detected!("f16c")) {
-            bail!("a transcrição precisa de um processador com AVX2 (de 2013 em diante)");
+            bail!(t!("a transcrição precisa de um processador com AVX2 (de 2013 em diante)"));
         }
         whisper_rs::install_logging_hooks(); // sem isto ele escreve tudo no terminal
-        let c = WhisperContext::new_with_params(modelo, WhisperContextParameters::default()).context("não consegui carregar o Whisper; baixe de novo em Configurações, aba Voz")?;
+        let c = WhisperContext::new_with_params(modelo, WhisperContextParameters::default()).context(t!("não consegui carregar o Whisper; baixe de novo em Configurações, aba Voz"))?;
         Ok(Self(c.create_state()?, idioma))
     }
 

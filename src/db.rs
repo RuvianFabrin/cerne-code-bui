@@ -18,6 +18,7 @@ use crate::provedor::imagem::{Gerador, Servidor};
 use crate::aparencia::Aparencia;
 use crate::provedor::Modelo;
 use crate::provedor::conexoes::Conexao;
+use crate::lingua::{Texto, fixo, t, tf};
 
 const VERSAO: i64 = 9;
 
@@ -438,7 +439,7 @@ impl Banco {
 
     /// O caminho e o arquivo antes e depois da edição.
     pub fn conteudo_da_edicao(&self, id: i64) -> Result<(String, Option<Vec<u8>>, Vec<u8>)> {
-        self.conn.query_row("SELECT caminho, antes, depois FROM edicao WHERE id = ? AND NOT rejeitada", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?.context("esta edição já foi revista")
+        self.conn.query_row("SELECT caminho, antes, depois FROM edicao WHERE id = ? AND NOT rejeitada", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?.context(t!("esta edição já foi revista"))
     }
 
     /// Aceita, ou avisada ao modelo: não precisa mais dela.
@@ -460,18 +461,18 @@ impl Banco {
     }
 
     pub fn sessao(&self, id: &str) -> Result<Sessao> {
-        self.sessoes()?.into_iter().find(|s| s.id == id).context("sessão não encontrada")
+        self.sessoes()?.into_iter().find(|s| s.id == id).context(t!("sessão não encontrada"))
     }
 
     /// Cria uma sessão vazia, no modo manual, com as pastas em leitura e escrita.
     pub fn criar_sessao(&self, conexao: Option<&Conexao>, modelo: &str, contexto: Option<u32>, pastas: &[FolderEntry]) -> Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
         let agora: String = self.conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ')", [], |r| r.get(0))?;
-        let mut meta = json!({"id": id, "title": NOVA, "created_at": agora, "extra_read_paths": pastas, "execution_mode": "manual"});
+        let mut meta = json!({"id": id, "title": NOVA.t(), "created_at": agora, "extra_read_paths": pastas, "execution_mode": "manual"});
         apontar(&mut meta, conexao, modelo, contexto);
         self.conn.execute(
             "INSERT INTO session (id, title, provider, model, created_at, meta, alterada) VALUES (?, ?, ?, ?, ?, ?, 1)",
-            params![id, NOVA, meta["provider"].as_str(), modelo, agora, meta.to_string()],
+            params![id, NOVA.t(), meta["provider"].as_str(), modelo, agora, meta.to_string()],
         )?;
         Ok(id)
     }
@@ -479,7 +480,7 @@ impl Banco {
     /// Dá nome à sessão a partir da primeira mensagem, se ela ainda não tem um.
     pub fn nomear(&self, sessao: &str, texto: &str) -> Result<()> {
         let titulo: String = texto.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(48).collect();
-        self.conn.execute("UPDATE session SET title = ? WHERE id = ? AND title = ?", params![titulo, sessao, NOVA])?;
+        self.conn.execute("UPDATE session SET title = ? WHERE id = ? AND title IN (?, ?, ?, ?)", params![titulo, sessao, NOVA.0[0], NOVA.0[1], NOVA.0[2], NOVA.0[3]])?;
         Ok(())
     }
 
@@ -494,8 +495,8 @@ impl Banco {
     /// Dois níveis, como no Cerne Code: uma subpasta só tem sessões.
     pub fn criar_grupo(&self, nome: &str, mae: Option<&str>) -> Result<String> {
         if let Some(mae) = mae {
-            let avo: Option<String> = self.conn.query_row("SELECT mae FROM grupo WHERE id = ?", [mae], |r| r.get(0)).optional()?.context("a pasta não existe mais")?;
-            anyhow::ensure!(avo.is_none(), "uma subpasta não pode ter outra dentro");
+            let avo: Option<String> = self.conn.query_row("SELECT mae FROM grupo WHERE id = ?", [mae], |r| r.get(0)).optional()?.context(t!("a pasta não existe mais"))?;
+            anyhow::ensure!(avo.is_none(), t!("uma subpasta não pode ter outra dentro"));
         }
         let id = uuid::Uuid::new_v4().to_string();
         self.conn.execute("INSERT INTO grupo (id, nome, mae) VALUES (?, ?, ?)", params![id, nome_do_grupo(nome)?, mae])?;
@@ -526,7 +527,7 @@ impl Banco {
 
     pub fn renomear_sessao(&self, sessao: &str, titulo: &str) -> Result<()> {
         let titulo: String = titulo.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
-        anyhow::ensure!(!titulo.is_empty(), "a sessão precisa de um nome");
+        anyhow::ensure!(!titulo.is_empty(), t!("a sessão precisa de um nome"));
         self.mudar_meta(sessao, |m| m["title"] = json!(titulo))?;
         self.conn.execute("UPDATE session SET title = ? WHERE id = ?", params![titulo, sessao])?;
         Ok(())
@@ -580,7 +581,7 @@ impl Banco {
         p.conferir()?;
         let nome = p.nome.split_whitespace().collect::<Vec<_>>().join(" ");
         if self.pecas()?.iter().any(|o| o.tipo == p.tipo && o.id != p.id && ordem(&o.nome) == ordem(&nome)) {
-            bail!("já existe outro com o nome “{nome}”");
+            bail!(tf!("já existe outro com o nome “{nome}”"));
         }
         let id = if p.id.is_empty() { uuid::Uuid::new_v4().to_string() } else { p.id.clone() };
         self.conn.execute(
@@ -688,7 +689,7 @@ impl Banco {
     }
 
     pub fn mudar_modo(&self, sessao: &str, modo: ExecutionMode) -> Result<()> {
-        anyhow::ensure!(modo != ExecutionMode::Yolo || !self.sessao(sessao)?.config.pastas().is_empty(), "o YOLO precisa de uma pasta: adicione uma em Pastas");
+        anyhow::ensure!(modo != ExecutionMode::Yolo || !self.sessao(sessao)?.config.pastas().is_empty(), t!("o YOLO precisa de uma pasta: adicione uma em Pastas"));
         self.mudar_meta(sessao, |m| m["execution_mode"] = json!(modo))
     }
 
@@ -855,7 +856,7 @@ impl Banco {
 }
 
 /// Título de uma sessão que ainda não tem mensagem.
-const NOVA: &str = "Nova sessão";
+const NOVA: Texto = fixo!("Nova sessão");
 
 fn apontar(meta: &mut Value, conexao: Option<&Conexao>, modelo: &str, contexto: Option<u32>) {
     meta["provider"] = conexao.map_or(json!(""), |c| json!(c.tipo));
@@ -874,7 +875,7 @@ fn chave_da_excluida(sessao: &str) -> String {
 
 fn nome_do_grupo(nome: &str) -> Result<String> {
     let nome: String = nome.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
-    anyhow::ensure!(!nome.is_empty(), "a pasta precisa de um nome");
+    anyhow::ensure!(!nome.is_empty(), t!("a pasta precisa de um nome"));
     Ok(nome)
 }
 

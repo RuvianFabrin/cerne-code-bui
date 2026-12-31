@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use rfd::AsyncFileDialog;
 
 use super::*;
+use crate::lingua::t;
 
 /// O campo que recebe a escolha.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,12 +24,12 @@ async fn perguntar(alvo: Alvo, inicio: Option<PathBuf>) -> Vec<PathBuf> {
         janela = janela.set_directory(p);
     }
     let escolha = match alvo {
-        Alvo::Fila => janela.set_title("Arquivo de tarefas").add_filter("JSON", &["json"]).add_filter("Todos os arquivos", &["*"]).pick_file().await.map(|a| vec![a]),
+        Alvo::Fila => janela.set_title(t!("Arquivo de tarefas")).add_filter("JSON", &["json"]).add_filter(t!("Todos os arquivos"), &["*"]).pick_file().await.map(|a| vec![a]),
         // sem filtro: o que dá para ler se decide pelo conteúdo
-        Alvo::Anexos => janela.set_title("Anexar arquivos").pick_files().await,
-        Alvo::Peca => janela.set_title("Importar").add_filter("Texto", &["md", "js", "txt"]).add_filter("Todos os arquivos", &["*"]).pick_file().await.map(|a| vec![a]),
-        Alvo::Servidor => janela.set_title("Pasta do servidor de imagem").pick_folder().await.map(|p| vec![p]),
-        Alvo::Pastas => janela.set_title("Pastas do agente").pick_folders().await,
+        Alvo::Anexos => janela.set_title(t!("Anexar arquivos")).pick_files().await,
+        Alvo::Peca => janela.set_title(t!("Importar")).add_filter(t!("Texto"), &["md", "js", "txt"]).add_filter(t!("Todos os arquivos"), &["*"]).pick_file().await.map(|a| vec![a]),
+        Alvo::Servidor => janela.set_title(t!("Pasta do servidor de imagem")).pick_folder().await.map(|p| vec![p]),
+        Alvo::Pastas => janela.set_title(t!("Pastas do agente")).pick_folders().await,
     };
     escolha.unwrap_or_default().iter().map(|a| a.path().to_path_buf()).collect()
 }

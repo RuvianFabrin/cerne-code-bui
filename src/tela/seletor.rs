@@ -5,6 +5,7 @@ use super::paineis::{Acao, Origem, TIPOS, botao};
 use super::*;
 use crate::models::ProviderKind;
 use crate::provedor::Modelo;
+use crate::lingua::{t, tf};
 
 /// A OpenRouter lista centenas de modelos.
 const MAX_LISTADOS: usize = 60;
@@ -64,7 +65,7 @@ impl Tela {
         }
         self.seletor = None;
         self.abrir_seletor(Qual::Modelo, cx);
-        self.aviso = "Escolha um modelo para esta sessão.".into();
+        self.aviso = t!("Escolha um modelo para esta sessão.").into();
     }
 
     pub(super) fn cuidar_do_seletor(&mut self, window: &mut Window) {
@@ -133,8 +134,8 @@ impl Tela {
         let em_uso = self.em_uso();
         let i = if self.seletor.as_ref().is_some_and(|s| s.qual != Qual::Tipo) && self.form.conexao < self.conexoes.len() { Some(self.form.conexao) } else { em_uso.map(|u| u.0) };
         let conexao = i.and_then(|i| self.conexoes.get(i));
-        let modelo = em_uso.filter(|u| Some(u.0) == i && !u.1.is_empty()).map_or("Escolher modelo", |u| u.1);
-        let tipo = conexao.map_or("Escolher tipo", |c| TIPOS.iter().find(|t| t.0 == c.tipo).map_or(c.nome.as_str(), |t| t.1));
+        let modelo = em_uso.filter(|u| Some(u.0) == i && !u.1.is_empty()).map_or(t!("Escolher modelo"), |u| u.1);
+        let tipo = conexao.map_or(t!("Escolher tipo"), |c| TIPOS.iter().find(|t| t.0 == c.tipo).map_or(c.nome.as_str(), |t| t.1.t()));
         let cor = self.tema.cor("suave");
         let um = |qual: Qual, nome: &'static str, texto: &str, cx: &mut Context<Self>| {
             let aberto = self.seletor.as_ref().is_some_and(|s| s.qual == qual);
@@ -144,11 +145,11 @@ impl Tela {
                 .child(ajustes::desenho(&self.amb, "abre-lista", cor, 14.0, || r#"<path stroke-width="2.4" d="M6 9l6 6 6-6"/>"#.into()))
                 .on_click(cx.listener(move |t, _, _, cx| t.abrir_seletor(qual, cx)))
         };
-        let mut linha = div().flex_1().min_w(px(0.0)).flex().flex_wrap().items_center().gap_2().child(um(Qual::Tipo, "Tipo de conexão", tipo, cx).w(px(148.0)));
+        let mut linha = div().flex_1().min_w(px(0.0)).flex().flex_wrap().items_center().gap_2().child(um(Qual::Tipo, t!("Tipo de conexão"), tipo, cx).w(px(148.0)));
         if let Some(c) = conexao.filter(|c| c.tipo == ProviderKind::Custom) {
-            linha = linha.child(um(Qual::Conexao, "Conexão", &c.nome, cx).style("flex: 0 1 130px; min-width: 100px"));
+            linha = linha.child(um(Qual::Conexao, t!("Conexão"), &c.nome, cx).style("flex: 0 1 130px; min-width: 100px"));
         }
-        linha.child(um(Qual::Modelo, "Modelo", modelo, cx).style("flex: 1 1 180px; max-width: 320px"))
+        linha.child(um(Qual::Modelo, t!("Modelo"), modelo, cx).style("flex: 1 1 180px; max-width: 320px"))
     }
 
     /// A lista do seletor aberto, por cima de tudo.
@@ -173,9 +174,9 @@ impl Tela {
             Qual::Tipo => {
                 for (i, (tipo, nome)) in TIPOS.into_iter().enumerate() {
                     let marcado = self.conexoes.get(self.form.conexao).is_some_and(|c| c.tipo == tipo) && em_uso.is_some();
-                    opcoes = opcoes.child(item(format!("tipo-topo{i}"), marcado, nome, &self.onde_fica(tipo)).on_click(cx.listener(move |t, _, _, cx| t.escolheu_tipo(tipo, cx))));
+                    opcoes = opcoes.child(item(format!("tipo-topo{i}"), marcado, nome.t(), &self.onde_fica(tipo)).on_click(cx.listener(move |t, _, _, cx| t.escolheu_tipo(tipo, cx))));
                 }
-                caixa = caixa.child(opcoes).child(risco()).child(configurar("Conexões e chaves…", Acao::Nenhuma, cx));
+                caixa = caixa.child(opcoes).child(risco()).child(configurar(t!("Conexões e chaves…"), Acao::Nenhuma, cx));
             }
             Qual::Conexao => {
                 for (i, c) in self.conexoes.iter().enumerate().filter(|(_, c)| c.tipo == ProviderKind::Custom) {
@@ -184,13 +185,13 @@ impl Tela {
                         t.ir_ao_seletor(Qual::Modelo);
                     })));
                 }
-                caixa = caixa.child(opcoes).child(risco()).child(configurar("+ Nova conexão…", Acao::Nova, cx));
+                caixa = caixa.child(opcoes).child(risco()).child(configurar(t!("+ Nova conexão…"), Acao::Nova, cx));
             }
             Qual::Modelo => {
                 let achados = self.filtrados();
                 let nenhum = achados.is_empty() && s.filtro.is_empty();
                 if achados.len() > 6 || !s.filtro.is_empty() {
-                    let (texto, cor) = if s.filtro.is_empty() { ("Digite para filtrar", "--suave") } else { (s.filtro.as_str(), "--texto") };
+                    let (texto, cor) = if s.filtro.is_empty() { (t!("Digite para filtrar"), "--suave") } else { (s.filtro.as_str(), "--texto") };
                     caixa = caixa.child(div().id("seletor-filtro").flex_shrink_0().style(format!("border: 1px solid var(--botao-borda); border-radius: 6px; padding: 7px 12px; margin-bottom: 6px; line-height: 20px; color: var({cor}); overflow: hidden; white-space: nowrap")).child(texto.to_string()));
                 }
                 if !nenhum {
@@ -202,7 +203,7 @@ impl Tela {
                     }
                     caixa = caixa.child(opcoes);
                     let resto = achados.len().saturating_sub(MAX_LISTADOS);
-                    let nota = if achados.is_empty() { "Nenhum modelo com esse nome.".to_string() } else if resto > 0 { format!("Mais {resto}: digite para filtrar.") } else { String::new() };
+                    let nota = if achados.is_empty() { t!("Nenhum modelo com esse nome.").to_string() } else if resto > 0 { tf!("Mais {resto}: digite para filtrar.") } else { String::new() };
                     caixa = caixa.children((!nota.is_empty()).then(|| div().style("padding: 6px 12px; color: var(--suave); font-size: 13px").child(nota)));
                 }
                 // buscando, vazio ou com erro; com o servidor parado ainda dá para escolher os que já se conhece
@@ -211,10 +212,10 @@ impl Tela {
                     caixa = caixa.child(
                         div().id("seletor-situacao").flex().flex_col().gap_2().style("padding: 8px 12px; line-height: 1.5")
                             .child(div().style("overflow-wrap: anywhere").child(self.form.situacao().to_string()))
-                            .children(erro.then(|| botao().id("seletor-tentar").child("Tentar de novo").on_click(cx.listener(|t, _, _, cx| t.listar(cx))))),
+                            .children(erro.then(|| botao().id("seletor-tentar").child(t!("Tentar de novo")).on_click(cx.listener(|t, _, _, cx| t.listar(cx))))),
                     );
                 }
-                caixa = caixa.child(risco()).child(configurar("Adicionar modelo ou chave…", Acao::Nenhuma, cx));
+                caixa = caixa.child(risco()).child(configurar(t!("Adicionar modelo ou chave…"), Acao::Nenhuma, cx));
             }
         }
         let caixa = caixa.id("seletor-lista").attr("role", "listbox").absolute().w(px(largura.min(w - 16.0)))

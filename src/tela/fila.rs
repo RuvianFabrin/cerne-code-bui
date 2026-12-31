@@ -7,26 +7,27 @@ use super::paineis::{botao, campo, coluna, lista, nota, opcao, titulo};
 use super::escolher::Alvo;
 use super::*;
 use crate::agente::fila::{self, Fila, Item};
+use crate::lingua::{Texto, fixo, t, tf};
 use tokio::sync::Notify;
 
 /// Caracteres da descrição de cada item na lista.
 const RESUMO_ITEM: usize = 160;
 
-const HISTORICO: [(bool, &str, &str); 2] = [
-    (false, "Manter o histórico entre as tarefas", "O modelo continua vendo a conversa das tarefas anteriores, até onde couber no contexto da sessão."),
-    (true, "Reiniciar ctx na fila", "A cada novo item da fila, o modelo começa sem a conversa dos itens anteriores. O chat continua completo na tela. Desliga o Ctx fixo deslizante."),
+const HISTORICO: [(bool, Texto, Texto); 2] = [
+    (false, fixo!("Manter o histórico entre as tarefas"), fixo!("O modelo continua vendo a conversa das tarefas anteriores, até onde couber no contexto da sessão.")),
+    (true, fixo!("Reiniciar ctx na fila"), fixo!("A cada novo item da fila, o modelo começa sem a conversa dos itens anteriores. O chat continua completo na tela. Desliga o Ctx fixo deslizante.")),
 ];
 
 pub(super) fn caminho(texto: &str) -> std::result::Result<PathBuf, String> {
     let texto = texto.trim();
     if texto.is_empty() {
-        return Err("Informe o caminho do arquivo JSON antes de iniciar.".into());
+        return Err(t!("Informe o caminho do arquivo JSON antes de iniciar.").into());
     }
     let caminho = match texto.strip_prefix("~/") {
         Some(resto) => dirs::home_dir().unwrap_or_default().join(resto),
         None => texto.into(),
     };
-    if caminho.is_absolute() { Ok(caminho) } else { Err("Escreva o caminho completo do arquivo, começando com / ou ~/.".into()) }
+    if caminho.is_absolute() { Ok(caminho) } else { Err(t!("Escreva o caminho completo do arquivo, começando com / ou ~/.").into()) }
 }
 
 impl Tela {
@@ -56,7 +57,7 @@ impl Tela {
         let r = caminho(&self.form.fila_caminho).and_then(|c| {
             Fila::ler(&c).map_err(|e| format!("{e:#}"))?;
             let c = c.display().to_string();
-            self.banco.mudar_fila(&s.id, &c, self.form.fila_limpar).map_err(|e| format!("Não consegui salvar: {e:#}"))?;
+            self.banco.mudar_fila(&s.id, &c, self.form.fila_limpar).map_err(|e| tf!("Não consegui salvar: {e:#}"))?;
             Ok(c)
         });
         match r {
@@ -76,7 +77,7 @@ impl Tela {
 
     pub(super) fn iniciar_fila(&mut self, cx: &mut Context<Self>) {
         if self.turno_atual().is_some() {
-            self.aviso = "Espere o turno terminar para iniciar a fila.".into();
+            self.aviso = t!("Espere o turno terminar para iniciar a fila.").into();
             return cx.notify();
         }
         if !self.salvar_fila(cx) {
@@ -85,8 +86,8 @@ impl Tela {
         let Some(s) = self.sessoes.get(self.atual) else { return };
         // sem YOLO a fila pararia em cada permissão
         if s.config.execution_mode != ExecutionMode::Yolo {
-            let falta = if s.config.pastas().is_empty() { "adicione uma pasta em Pastas e troque na aba Modo" } else { "troque na aba Modo" };
-            return self.aviso = format!("A fila exige o modo YOLO nesta sessão: {falta}.");
+            let falta = if s.config.pastas().is_empty() { t!("adicione uma pasta em Pastas e troque na aba Modo") } else { t!("troque na aba Modo") };
+            return self.aviso = tf!("A fila exige o modo YOLO nesta sessão: {falta}.");
         }
         if !self.tem_modelo() {
             return self.pedir_modelo(cx);
@@ -96,7 +97,7 @@ impl Tela {
         self.ir_para_o_fim();
         self.continuacoes.remove(&id);
         let parar = Arc::new(Notify::new());
-        self.turnos.insert(id.clone(), Turno::novo(parar.clone(), "Iniciando a fila…"));
+        self.turnos.insert(id.clone(), Turno::novo(parar.clone(), t!("Iniciando a fila…")));
         let avisar = self.avisar(&id, cx);
         self.fios.spawn(fila::rodar(self.amb.clone(), id, avisar, parar));
     }
@@ -106,17 +107,17 @@ impl Tela {
         let sessao = self.sessoes.get(self.atual);
         let rodando = sessao.is_some_and(|s| self.turnos.contains_key(&s.id));
         let mut corpo = coluna()
-            .child(titulo("Fila de tarefas"))
-            .child(nota("Cada item \"fazer\" do arquivo é executado, confirmado e marcado como \"testar\" nesse mesmo arquivo. O que importa vai para a memória da sessão antes do próximo item. Se um item não for confirmado, a fila para nele."))
+            .child(titulo(t!("Fila de tarefas")))
+            .child(nota(t!("Cada item \"fazer\" do arquivo é executado, confirmado e marcado como \"testar\" nesse mesmo arquivo. O que importa vai para a memória da sessão antes do próximo item. Se um item não for confirmado, a fila para nele.")))
             .child(
                 div().flex().gap_3().items_end()
-                    .child(campo("fila-caminho", "Caminho do arquivo JSON", &f.fila_caminho, false, cx, |f| &mut f.fila_caminho))
-                    .child(botao().id("fila-escolher").child("Escolher arquivo…").on_click(cx.listener(|t, _, _, cx| t.escolher(Alvo::Fila, cx)))),
+                    .child(campo("fila-caminho", t!("Caminho do arquivo JSON"), &f.fila_caminho, false, cx, |f| &mut f.fila_caminho))
+                    .child(botao().id("fila-escolher").child(t!("Escolher arquivo…")).on_click(cx.listener(|t, _, _, cx| t.escolher(Alvo::Fila, cx)))),
             )
-            .child(nota("Formato: {\"tarefas\": [{\"id\": 1, \"descricao\": \"...\", \"status\": \"fazer\"}]}"));
+            .child(nota(t!("Formato: {\"tarefas\": [{\"id\": 1, \"descricao\": \"...\", \"status\": \"fazer\"}]}")));
         for (limpar, nome, ajuda) in HISTORICO {
             corpo = corpo.child(
-                opcao(if limpar { "fila-reiniciar" } else { "fila-manter" }, limpar == f.fila_limpar, nome, ajuda)
+                opcao(if limpar { "fila-reiniciar" } else { "fila-manter" }, limpar == f.fila_limpar, nome.t(), ajuda.t())
                     .on_click(cx.listener(move |t, _, _, cx| {
                         t.form.fila_limpar = limpar;
                         cx.notify();
@@ -124,17 +125,17 @@ impl Tela {
             );
         }
         if let Some(s) = sessao {
-            corpo = corpo.child(nota(&format!("Contexto desta sessão: {}. Para mudar, use o botão do ctx, na caixa de texto.", contexto::descricao(&s.config.fixed_context))));
+            corpo = corpo.child(nota(&tf!("Contexto desta sessão: {}. Para mudar, use o botão do ctx, na caixa de texto.", contexto::descricao(&s.config.fixed_context))));
         }
         let acao = if rodando {
-            botao().id("fila-parar").child("Parar").on_click(cx.listener(|t, _, _, cx| t.parar(cx)))
+            botao().id("fila-parar").child(t!("Parar")).on_click(cx.listener(|t, _, _, cx| t.parar(cx)))
         } else {
-            botao().id("fila-iniciar").child("Iniciar fila").on_click(cx.listener(|t, _, _, cx| t.iniciar_fila(cx)))
+            botao().id("fila-iniciar").child(t!("Iniciar fila")).on_click(cx.listener(|t, _, _, cx| t.iniciar_fila(cx)))
         };
         corpo = corpo.child(
             div().flex().gap_3()
                 .child(acao)
-                .child(botao().id("fila-salvar").child("Salvar").on_click(cx.listener(|t, _, _, cx| {
+                .child(botao().id("fila-salvar").child(t!("Salvar")).on_click(cx.listener(|t, _, _, cx| {
                     t.salvar_fila(cx);
                 }))),
         );
@@ -143,11 +144,11 @@ impl Tela {
         }
         if !f.fila_itens.is_empty() {
             let faltam = f.fila_itens.iter().filter(|i| i.status == "fazer").count();
-            corpo = corpo.child(titulo(&format!("Tarefas ({faltam} por fazer de {})", f.fila_itens.len()))).child(lista().children(f.fila_itens.iter().map(linha)));
+            corpo = corpo.child(titulo(&tf!("Tarefas ({faltam} por fazer de {})", f.fila_itens.len()))).child(lista().children(f.fila_itens.iter().map(linha)));
         }
-        corpo = corpo.child(titulo("Memória da sessão")).child(nota("Só desta sessão. Vai inteira para o modelo em todo turno e nunca é compactada. Para editar, use a aba Memória."));
+        corpo = corpo.child(titulo(t!("Memória da sessão"))).child(nota(t!("Só desta sessão. Vai inteira para o modelo em todo turno e nunca é compactada. Para editar, use a aba Memória.")));
         if f.memoria.trim().is_empty() {
-            return corpo.child(nota("Vazia ainda. O modelo registra aqui o que importa."));
+            return corpo.child(nota(t!("Vazia ainda. O modelo registra aqui o que importa.")));
         }
         corpo.child(div().style("background-color: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 18px").children(crate::markdown::desenhar(&crate::markdown::ler(&f.memoria))))
     }

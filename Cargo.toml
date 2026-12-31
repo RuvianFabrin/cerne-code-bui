@@ -1,6 +1,6 @@
 [package]
 name = "cerne-code-bui"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
 license = "GPL-3.0-or-later"
@@ -18,6 +18,8 @@ bzip2 = "0.6"
 calamine = "0.36"
 # .doc antigo (contêiner OLE)
 cfb = "0.17.0"
+# os textos da tela nos quatro idiomas, conferidos na compilação
+cerne-idiomas = { path = "macros" }
 chardetng = "1"
 # o microfone e a saída de som, no modo de voz
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, Stream};
+use crate::lingua::{t, tf};
 
 /// O que chega a quem escuta, na ordem em que aconteceu: o cancelador de eco depende dela.
 pub enum Som {
@@ -36,7 +37,7 @@ macro_rules! no_formato {
             SampleFormat::U16 => $f::<u16>($($a),*),
             SampleFormat::U8 => $f::<u8>($($a),*),
             SampleFormat::F64 => $f::<f64>($($a),*),
-            f => bail!("o aparelho usa um formato de som que não conheço ({f})"),
+            f => bail!(tf!("o aparelho usa um formato de som que não conheço ({f})")),
         }
     };
 }
@@ -48,10 +49,10 @@ fn passageiro(e: &cpal::Error) -> bool {
 
 /// Devolve também a taxa em que ele grava.
 pub fn microfone(envio: Sender<Som>) -> Result<(Stream, u32)> {
-    let d = cpal::default_host().default_input_device().context("nenhum microfone encontrado")?;
-    let c = d.default_input_config().context("o microfone não respondeu")?;
+    let d = cpal::default_host().default_input_device().context(t!("nenhum microfone encontrado"))?;
+    let c = d.default_input_config().context(t!("o microfone não respondeu"))?;
     let taxa = c.sample_rate();
-    let s = no_formato!(c.sample_format(), gravar(&d, c.config(), envio)).context("não consegui abrir o microfone")?;
+    let s = no_formato!(c.sample_format(), gravar(&d, c.config(), envio)).context(t!("não consegui abrir o microfone"))?;
     s.play()?;
     Ok((s, taxa))
 }
@@ -79,10 +80,10 @@ where
 
 /// `quebrou` é chamado se o aparelho sumir.
 pub fn caixas(fila: Arc<Fila>, quebrou: impl Fn() + Send + 'static) -> Result<(Stream, u32)> {
-    let d = cpal::default_host().default_output_device().context("nenhuma saída de som encontrada")?;
-    let c = d.default_output_config().context("a saída de som não respondeu")?;
+    let d = cpal::default_host().default_output_device().context(t!("nenhuma saída de som encontrada"))?;
+    let c = d.default_output_config().context(t!("a saída de som não respondeu"))?;
     let taxa = c.sample_rate();
-    let s = no_formato!(c.sample_format(), tocar(&d, c.config(), fila, quebrou)).context("não consegui abrir a saída de som")?;
+    let s = no_formato!(c.sample_format(), tocar(&d, c.config(), fila, quebrou)).context(t!("não consegui abrir a saída de som"))?;
     s.play()?;
     Ok((s, taxa))
 }

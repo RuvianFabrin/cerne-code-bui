@@ -10,6 +10,7 @@ use similar::{DiffTag, TextDiff};
 
 use crate::db::Banco;
 use crate::encoding::{decode, encode};
+use crate::lingua::{t, tf};
 
 /// Uma escrita por vez: o agente pode estar editando o arquivo em que se desfaz algo.
 pub(super) static ESCRITA: Mutex<()> = Mutex::new(());
@@ -22,7 +23,7 @@ pub fn rejeitar(banco: &Banco, id: i64) -> Result<()> {
     let atual = match std::fs::read(caminho) {
         Ok(a) => Some(a),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
-        Err(e) => return Err(e).with_context(|| format!("lendo {}", caminho.display())),
+        Err(e) => return Err(e).with_context(|| tf!("lendo {}", caminho.display())),
     };
     if atual != antes {
         match (atual, antes) {
@@ -33,12 +34,12 @@ pub fn rejeitar(banco: &Banco, id: i64) -> Result<()> {
             (Some(atual), Some(antes)) => {
                 let (texto, codificacao) = decode(&atual);
                 let Some(novo) = desfazer(&decode(&antes).0, &decode(&depois).0, &texto) else {
-                    bail!("o mesmo trecho mudou de novo depois desta edição. Rejeite antes a mais nova, ou desfaça à mão");
+                    bail!(t!("o mesmo trecho mudou de novo depois desta edição. Rejeite antes a mais nova, ou desfaça à mão"));
                 };
                 std::fs::write(caminho, encode(&novo, codificacao))?;
             }
-            (Some(_), None) => bail!("o arquivo mudou depois de criado. Rejeite antes as edições mais novas dele, ou apague-o à mão"),
-            (None, _) => bail!("o arquivo não existe mais. Aceite para tirar a edição da lista"),
+            (Some(_), None) => bail!(t!("o arquivo mudou depois de criado. Rejeite antes as edições mais novas dele, ou apague-o à mão")),
+            (None, _) => bail!(t!("o arquivo não existe mais. Aceite para tirar a edição da lista")),
         }
     }
     super::walk_cache::invalidate(caminho);

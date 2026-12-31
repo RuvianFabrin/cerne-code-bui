@@ -43,6 +43,7 @@ use crate::biblioteca::{Peca, Tipo};
 use crate::chat::{BUSCA, BUSCA_EXPANDIDA, Mensagem};
 use crate::db::{Banco, Grupo, Sessao};
 use crate::janela::Janela;
+use crate::lingua::{t, tf};
 use crate::models::ExecutionMode;
 use crate::passo::tempo;
 use crate::provedor::conexoes::Conexao;
@@ -259,11 +260,11 @@ impl Tela {
         let aberta = self.sessoes.get(self.atual).map(|s| s.id.clone());
         match self.banco.sessoes() {
             Ok(s) => self.sessoes = s,
-            Err(e) => self.aviso = format!("Não consegui ler as sessões: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui ler as sessões: {e:#}"),
         }
         match self.banco.grupos() {
             Ok(g) => self.grupos = g,
-            Err(e) => self.aviso = format!("Não consegui ler as pastas da lista: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui ler as pastas da lista: {e:#}"),
         }
         self.atual = self.sessoes.iter().position(|s| Some(&s.id) == aberta.as_ref()).unwrap_or(0);
         self.ler_perfil();
@@ -273,7 +274,7 @@ impl Tela {
         self.tema = self.tema.outro();
         self.tema.aplicar();
         if let Err(e) = self.banco.guardar_preferencia("tema", self.tema.nome()) {
-            self.aviso = format!("Não consegui guardar o tema: {e:#}");
+            self.aviso = tf!("Não consegui guardar o tema: {e:#}");
         }
         cx.notify();
     }
@@ -284,7 +285,7 @@ impl Tela {
         let depois = self.marcas.last().map_or(-1, |m| m.0 as i64);
         match self.banco.do_usuario(&s.id, depois) {
             Ok(novas) => self.marcas.extend(novas),
-            Err(e) => self.aviso = format!("Não consegui ler as mensagens: {e:#}"),
+            Err(e) => self.aviso = tf!("Não consegui ler as mensagens: {e:#}"),
         }
     }
 
@@ -313,7 +314,7 @@ impl Tela {
         let faixa = self.janela.carregadas.clone();
         self.mensagens.retain(|i, _| faixa.contains(i));
         if let Err(e) = self.buscar(faixa.clone()) {
-            self.aviso = format!("Não consegui ler as mensagens: {e:#}");
+            self.aviso = tf!("Não consegui ler as mensagens: {e:#}");
         }
         self.vazios = (self.janela.altura(0..faixa.start), self.janela.altura(faixa.end..self.janela.total()));
     }
@@ -592,22 +593,22 @@ impl Render for Tela {
             // cheio e solto da lista, para não parecer mais uma sessão
             .child(div().id("nova-sessao").cursor_pointer().hover(move |s| s.bg(sobre))
                 .style("background-color: var(--destaque); color: var(--no-destaque); border-radius: 8px; padding: 8px 10px; text-align: left; font-size: 14px; font-weight: 600; user-select: none")
-                .child("+  Nova sessão").on_click(cx.listener(|t, _, _, cx| t.abrir_nova_sessao(cx))))
+                .child(t!("+  Nova sessão")).on_click(cx.listener(|t, _, _, cx| t.abrir_nova_sessao(cx))))
             .child(self.titulo_da_lista(cx))
             .child(self.lista_de_sessoes(cx))
             .child(div().style("border-top: 1px solid var(--borda); padding-top: 6px; margin-top: 6px")
                 .children(self.etiqueta_da_atualizacao(cx))
                 .child(div().id("biblioteca").attr("role", "button").flex().items_center().gap_2().cursor_pointer().hover(move |s| s.bg(cartao))
                     .style("border-radius: 6px; padding: 7px 8px; font-size: 14px; font-weight: 500; user-select: none")
-                    .child(ajustes::desenho(&self.amb, "agentes", self.tema.cor("suave"), 18.0, || r#"<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.7-4.4 3.6-6.2 7.2-6.2s6.5 1.8 7.2 6.2"/>"#.into())).child("Agentes e skills")
+                    .child(ajustes::desenho(&self.amb, "agentes", self.tema.cor("suave"), 18.0, || r#"<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.7-4.4 3.6-6.2 7.2-6.2s6.5 1.8 7.2 6.2"/>"#.into())).child(t!("Agentes e skills"))
                     .on_click(cx.listener(|t, _, _, cx| t.abrir_biblioteca(cx))))
                 .child(div().id("configuracoes").attr("role", "button").flex().items_center().gap_2().cursor_pointer().hover(move |s| s.bg(cartao))
                     .style("border-radius: 6px; padding: 7px 8px; font-size: 14px; font-weight: 500; user-select: none")
-                    .child(ajustes::engrenagem(&self.amb, self.tema.cor("suave"), 18.0)).child("Configurações")
+                    .child(ajustes::engrenagem(&self.amb, self.tema.cor("suave"), 18.0)).child(t!("Configurações"))
                     .on_click(cx.listener(|t, _, _, cx| t.abrir_configuracoes(cx))))
                 .child(div().id("tema").cursor_pointer().hover(move |s| s.bg(cartao))
                 .style("border-radius: 6px; padding: 7px 8px; color: var(--suave); font-size: 14px; font-weight: 500; user-select: none")
-                .child(if self.tema == Tema::Claro { "Usar tema escuro" } else { "Usar tema claro" })
+                .child(if self.tema == Tema::Claro { t!("Usar tema escuro") } else { t!("Usar tema claro") })
                 .on_click(cx.listener(|t, _, _, cx| t.mudar_tema(cx)))));
 
         // posições do Cerne Code: em cima o modelo e as pastas; na caixa de texto, à esquerda o que muda o
@@ -616,18 +617,18 @@ impl Render for Tela {
         let mut acoes = div().flex().min_w(px(0.0)).items_center().gap_1();
         let mut medidor = None;
         match self.sessoes.get(self.atual) {
-            None => cabecalho = cabecalho.child("Nenhuma sessão ainda: crie uma em “+ Nova sessão”."),
+            None => cabecalho = cabecalho.child(t!("Nenhuma sessão ainda: crie uma em “+ Nova sessão”.")),
             Some(s) => {
-                let uso = self.uso.get(&s.id).map_or("Contexto".to_string(), |(u, j)| format!("ctx {:.1}k / {}k ({}%)", *u as f32 / 1000.0, j / 1000, u * 100 / (*j).max(1)));
+                let uso = self.uso.get(&s.id).map_or(t!("Contexto").to_string(), |(u, j)| format!("ctx {:.1}k / {}k ({}%)", *u as f32 / 1000.0, j / 1000, u * 100 / (*j).max(1)));
                 let uso = uso + &contexto::rotulo(&s.config.fixed_context);
                 cabecalho = cabecalho
                     .child(self.seletores(cx))
-                    .child(botao().id("abrir-pastas").child("Pastas").on_click(cx.listener(|t, _, _, cx| if t.painel == Painel::Pastas { t.fechar_painel(cx) } else { t.abrir_pastas(cx) })));
+                    .child(botao().id("abrir-pastas").child(t!("Pastas")).on_click(cx.listener(|t, _, _, cx| if t.painel == Painel::Pastas { t.fechar_painel(cx) } else { t.abrir_pastas(cx) })));
                 let redondo = |id: &'static str, nome: &'static str| botao().id(id.to_string()).attr("aria-label", nome).attr("title", nome).w(px(32.0)).h(px(32.0)).flex().items_center().justify_center()
                     .style("padding: 0; border-color: transparent; background-color: transparent; color: var(--suave)");
                 acoes = acoes
-                    .child(redondo("anexar", "Anexar arquivos").style("font-size: 22px").child("+").on_click(cx.listener(|t, _, _, cx| t.escolher(Alvo::Anexos, cx))))
-                    .child(redondo("ajustes", "Modo, tarefas, memória e MCP desta sessão").child(ajustes::engrenagem(&self.amb, self.tema.cor("suave"), 20.0)).on_click(cx.listener(|t, _, _, cx| t.abrir_ajustes(cx))))
+                    .child(redondo("anexar", t!("Anexar arquivos")).style("font-size: 22px").child("+").on_click(cx.listener(|t, _, _, cx| t.escolher(Alvo::Anexos, cx))))
+                    .child(redondo("ajustes", t!("Modo, tarefas, memória e MCP desta sessão")).child(ajustes::engrenagem(&self.amb, self.tema.cor("suave"), 20.0)).on_click(cx.listener(|t, _, _, cx| t.abrir_ajustes(cx))))
                     .child(self.botao_do_microfone(cx))
                     .children(self.etiqueta_do_perfil(cx));
                 medidor = Some(
@@ -668,9 +669,9 @@ impl Render for Tela {
         };
         let pedido = pedido.map(|c| div().w_full().pr(px(LARGURA_BARRA)).child(div().w_full().max_w(px(COLUNA)).mx_auto().px(px(20.0)).pt_2().child(c)));
         let enviar = if estado.is_some() {
-            botao().id("parar").child("Parar").on_click(cx.listener(|t, _, _, cx| t.parar(cx)))
+            botao().id("parar").child(t!("Parar")).on_click(cx.listener(|t, _, _, cx| t.parar(cx)))
         } else {
-            botao().id("enviar").style("background-color: var(--destaque); color: var(--no-destaque); border-color: transparent").hover(move |s| s.bg(sobre)).child("Enviar").on_click(cx.listener(|t, _, _, cx| t.enviar(cx)))
+            botao().id("enviar").style("background-color: var(--destaque); color: var(--no-destaque); border-color: transparent").hover(move |s| s.bg(sobre)).child(t!("Enviar")).on_click(cx.listener(|t, _, _, cx| t.enviar(cx)))
         };
 
         html().styled()
@@ -734,7 +735,7 @@ impl Render for Tela {
                                     .children(self.fileira_de_anexos(cx))
                                     .child(div().relative()
                                     // o textarea do BUI não desenha `placeholder`
-                                    .children(self.rascunho.is_empty().then(|| div().absolute().top(px(3.0)).left(px(3.0)).style(format!("pointer-events: none; z-index: 1; color: var(--suave); font-size: {}px; line-height: 1.5", self.aparencia.caixa)).child(if self.imagem_direta { "Descreva o que deseja gerar ou editar…" } else { "Escreva sua mensagem…  Digite / para agentes, skills e programas." })))
+                                    .children(self.rascunho.is_empty().then(|| div().absolute().top(px(3.0)).left(px(3.0)).style(format!("pointer-events: none; z-index: 1; color: var(--suave); font-size: {}px; line-height: 1.5", self.aparencia.caixa)).child(if self.imagem_direta { t!("Descreva o que deseja gerar ou editar…") } else { t!("Escreva sua mensagem…  Digite / para agentes, skills e programas.") })))
                                     .child(
                                         textarea().id("rascunho").attr("styled", "false").w_full().h(px(self.aparencia.caixa as f32 * 4.5 + 6.0)) // 3 linhas
                                             .style("border-style: none; background-color: var(--campo); color: var(--texto); font-family: system-ui").value(self.rascunho.clone())
@@ -755,7 +756,7 @@ impl Render for Tela {
                         .child(div().w_full().pr(px(LARGURA_BARRA)).child(div().w_full().max_w(px(COLUNA)).mx_auto().px(px(20.0)).pb_2().style("font-size: 12px; color: var(--suave); text-align: center")
                             // o modo que age sem perguntar não pode ficar escondido nos ajustes
                             .children(yolo.then(|| span().id("modo-atual").style("color: var(--ambar); font-weight: 600").child("YOLO  ·  ")))
-                            .child("Enter envia  ·  Shift+Enter quebra a linha"))),
+                            .child(t!("Enter envia  ·  Shift+Enter quebra a linha")))),
                 ),
             ).children(janela).children(self.aviso_de_soltar()).children(self.etiqueta_do_arrasto()).children(self.menu_da_lista(cx)).children(self.lista_do_seletor(cx)).children(self.menu_da_barra(cx)).children(self.alto_falante_da_selecao(cx)).children(self.janela_da_atualizacao(cx)),
         )
@@ -1888,6 +1889,22 @@ mod testes {
             clicar(cx, "aparencia-padrao");
             assert_eq!(conferir.aparencia().unwrap(), Aparencia::default());
 
+            // o idioma: muda na hora, fica gravado, e todas as abas se desenham nele
+            for (l, titulo) in [("en", "Settings"), ("es", "Configuración"), ("zh", "设置"), ("pt-BR", "Configurações")] {
+                aba(cx, "abrir-aparencia");
+                clicar(cx, &format!("lingua-{l}"));
+                assert_eq!(conferir.preferencia("idioma").unwrap().as_deref(), Some(l));
+                assert!(t!("Configurações") == titulo && crate::idioma_da_tela(&conferir).unwrap() == crate::lingua::atual());
+                if l != "pt-BR" {
+                    for id in ["abrir-aparencia", "abrir-voz", "abrir-conexoes", "abrir-mcp", "abrir-compactacao", "abrir-busca", "abrir-gerador", "abrir-servidores", "abrir-atualizacoes", "abrir-modo", "abrir-fila", "abrir-memoria"] {
+                        aba(cx, id);
+                        foto(&format!("lingua-{l}-{}", &id[6..]), cx.draw(win.id));
+                    }
+                }
+                clicar(cx, "fechar-ajustes");
+                foto(&format!("lingua-{l}"), cx.draw(win.id));
+            }
+
             // gerador de imagem: o envio direto só aparece depois de configurar um
             aba(cx, "abrir-gerador");
             assert!(cx.element_bounds(win.id, "imagem").is_none());
@@ -2353,8 +2370,10 @@ mod testes {
             assert_eq!(conferir.preferencia("voz_modo").unwrap().as_deref(), Some("executar"));
             ouvir(cx, Aviso::Pronto);
             ouvir(cx, Aviso::Ouviu("Rode os testes".into()));
-            // numa máquina lenta a resposta pode já ter acabado
-            assert!(livre(tela.read(cx)) || cx.element_bounds(win.id, "voz-ouvir").is_none());
+            // o turno pode começar logo depois de um desenho, ou já ter acabado: só vale a tela desenhada com ele em andamento
+            let ocupado = !livre(tela.read(cx));
+            cx.draw(win.id);
+            assert!(!ocupado || livre(tela.read(cx)) || cx.element_bounds(win.id, "voz-ouvir").is_none());
             esperar(cx, "a execução", &livre);
             assert!(ditas(cx).is_empty());
             assert!(!pedidos.recv().unwrap().to_string().contains("lida em voz alta") || conferir.mensagens(&falada, 0..99, 1000).unwrap().len() > 2);

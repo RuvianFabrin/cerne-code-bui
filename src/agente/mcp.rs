@@ -18,6 +18,7 @@ use tokio::io::AsyncReadExt;
 
 use super::*;
 use crate::provedor::conexoes::{chave_do_cofre, guardar_no_cofre, tirar_do_cofre};
+use crate::lingua::{t, tf};
 
 pub const PLAYWRIGHT: &str = "playwright";
 const PERFIL: &str = "PLAYWRIGHT_MCP_USER_DATA_DIR";
@@ -71,7 +72,7 @@ impl Servidor {
         if self.segredos.is_empty() {
             return Ok(Segredos::new());
         }
-        Ok(chave_do_cofre(&self.cofre())?.map(|t| serde_json::from_str(&t)).transpose().context("os segredos no cofre estão ilegíveis")?.unwrap_or_default())
+        Ok(chave_do_cofre(&self.cofre())?.map(|t| serde_json::from_str(&t)).transpose().context(t!("os segredos no cofre estão ilegíveis"))?.unwrap_or_default())
     }
 
     pub fn guardar_segredos(&self, s: &Segredos) -> Result<()> {
@@ -84,13 +85,13 @@ impl Servidor {
 
     pub fn conferir(&self) -> Result<()> {
         let n = &self.nome;
-        anyhow::ensure!(!n.is_empty(), "escreva um nome");
+        anyhow::ensure!(!n.is_empty(), t!("escreva um nome"));
         // o nome entra no das ferramentas, que os provedores limitam
-        anyhow::ensure!(n.len() <= 30 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && !n.contains("__"), "o nome só pode ter letras sem acento, números, - e _, até 30");
+        anyhow::ensure!(n.len() <= 30 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && !n.contains("__"), t!("o nome só pode ter letras sem acento, números, - e _, até 30"));
         if self.remoto() {
-            anyhow::ensure!(self.url.starts_with("http://") || self.url.starts_with("https://"), "o endereço começa com http:// ou https://");
+            anyhow::ensure!(self.url.starts_with("http://") || self.url.starts_with("https://"), t!("o endereço começa com http:// ou https://"));
         } else {
-            anyhow::ensure!(!self.comando.is_empty(), "escreva o comando");
+            anyhow::ensure!(!self.comando.is_empty(), t!("escreva o comando"));
         }
         Ok(())
     }
@@ -130,7 +131,7 @@ impl Playwright {
         if self.extensao {
             s.args.push("--extension".into());
             let perfil = self.perfil.trim();
-            anyhow::ensure!(perfil.len() <= 100 && !perfil.contains(['/', '\\', '\n', '\r']), "escreva só a pasta do perfil, como Default ou Profile 1");
+            anyhow::ensure!(perfil.len() <= 100 && !perfil.contains(['/', '\\', '\n', '\r']), t!("escreva só a pasta do perfil, como Default ou Profile 1"));
             if !perfil.is_empty() {
                 s.env.insert(PASTA_DO_PERFIL.into(), perfil.into());
             }
@@ -154,7 +155,9 @@ impl Playwright {
 #[derive(Clone, Deserialize)]
 pub struct Conector {
     pub id: String,
+    #[serde(skip)]
     pub nome: String,
+    #[serde(skip)]
     pub descricao: String,
     /// O caminho do SVG (Simple Icons, CC0) ou o nome de um desenho nosso.
     pub icone: String,
@@ -167,7 +170,30 @@ pub struct Conector {
 }
 
 pub fn conectores() -> Vec<Conector> {
-    serde_json::from_str(include_str!("conectores.json")).expect("conectores.json")
+    let mut todos: Vec<Conector> = serde_json::from_str(include_str!("conectores.json")).expect("conectores.json");
+    for c in &mut todos {
+        let (nome, descricao) = apresentar(&c.id);
+        (c.nome, c.descricao) = (nome.into(), descricao.into());
+    }
+    todos
+}
+
+fn apresentar(id: &str) -> (&str, &str) {
+    match id {
+        "filesystem" => ("Filesystem", t!("Lê/escreve arquivos numa pasta específica do sistema — útil pra dar acesso a uma pasta fora do projeto sem anexá-la à sessão.")),
+        "github" => ("GitHub", t!("Cria/lê issues, PRs, arquivos e branches em repositórios do GitHub.")),
+        "brave-search" => ("Brave Search", t!("Busca na web via API do Brave Search.")),
+        "slack" => ("Slack", t!("Lê e envia mensagens em canais do Slack.")),
+        "postgres" => ("PostgreSQL", t!("Consulta um banco Postgres (somente leitura por padrão).")),
+        "sqlite" => ("SQLite", t!("Consulta um arquivo de banco SQLite local.")),
+        "puppeteer" => (t!("Puppeteer (navegador)"), t!("Controla um navegador headless (Chrome) — navegar, clicar, extrair conteúdo de páginas.")),
+        "memory" => (t!("Memory (grafo de conhecimento)"), t!("Guarda fatos/entidades numa base de conhecimento simples que persiste entre conversas.")),
+        "google-maps" => ("Google Maps", t!("Geocoding, direções e busca de lugares via API do Google Maps.")),
+        "everart" => (t!("EverArt (geração de imagem)"), t!("Gera imagens a partir de descrição em texto via API do EverArt.")),
+        "notion" => ("Notion", t!("Lê/edita páginas e bancos de dados do Notion. Usa o servidor local oficial (não o remoto — o remoto exige OAuth interativo, sem suporte a token colado).")),
+        "linear" => ("Linear", t!("Cria/lê issues e projetos do Linear. Servidor remoto oficial — aceita Personal API Key como bearer token (Configurações → Security & Access → Personal API Keys no Linear).")),
+        outro => (outro, ""),
+    }
 }
 
 /// Vai para o cofre, e não para o banco.
@@ -373,7 +399,7 @@ async fn ligar(servidor: &Servidor, segredos: Option<Segredos>) -> Result<Vivo> 
             // alguns gravam na pasta em que nascem; a do app pode não aceitar
             comando.current_dir(if servidor.nome == PLAYWRIGHT { std::env::temp_dir() } else { dirs::home_dir().unwrap_or_else(std::env::temp_dir) });
             shell::apply_process_group(&mut comando);
-            let (transporte, saida) = TokioChildProcess::builder(comando).stderr(Stdio::piped()).spawn().with_context(|| format!("não consegui abrir '{}'", servidor.comando))?;
+            let (transporte, saida) = TokioChildProcess::builder(comando).stderr(Stdio::piped()).spawn().with_context(|| tf!("não consegui abrir '{}'", servidor.comando))?;
             processo = transporte.id().map(Processo);
             if let Some(saida) = saida {
                 ouvinte = Some(tokio::spawn(ouvir(saida, erros.clone())));
@@ -381,10 +407,10 @@ async fn ligar(servidor: &Servidor, segredos: Option<Segredos>) -> Result<Vivo> 
             ().serve(transporte).await
         };
         let servico = servico.map_err(|e| anyhow!("{}", causas(&e)))?;
-        let lista = servico.peer().list_all_tools().await.map_err(|e| anyhow!("conectou, mas não listou as ferramentas: {}", causas(&e)))?;
+        let lista = servico.peer().list_all_tools().await.map_err(|e| anyhow!(tf!("conectou, mas não listou as ferramentas: {}", causas(&e))))?;
         anyhow::Ok((servico, lista))
     };
-    let r = tokio::time::timeout(PRAZO_PARA_LIGAR, conectar).await.unwrap_or_else(|_| Err(anyhow!("não respondeu em {} segundos", PRAZO_PARA_LIGAR.as_secs())));
+    let r = tokio::time::timeout(PRAZO_PARA_LIGAR, conectar).await.unwrap_or_else(|_| Err(anyhow!(tf!("não respondeu em {} segundos", PRAZO_PARA_LIGAR.as_secs()))));
     if r.is_err() && let Some(o) = ouvinte {
         // o que o servidor disse antes de sair pode ainda estar chegando
         let _ = tokio::time::timeout(Duration::from_millis(500), o).await;
@@ -432,11 +458,11 @@ fn no_caminho(caminho: &std::ffi::OsStr, comando: &str) -> bool {
 
 fn nao_achei(programa: &str) -> anyhow::Error {
     let dica = match programa {
-        "npx" | "npm" | "node" => " Instale o Node.js 18 ou mais novo.",
-        "uvx" | "uv" => " Instale o uv.",
+        "npx" | "npm" | "node" => t!(" Instale o Node.js 18 ou mais novo."),
+        "uvx" | "uv" => t!(" Instale o uv."),
         _ => "",
     };
-    anyhow!("não achei o comando '{programa}' neste computador.{dica}")
+    anyhow!(tf!("não achei o comando '{programa}' neste computador.{dica}"))
 }
 
 /// Aberto direto, e não por um shell, que leria de novo as aspas, os espaços e os `$` dos argumentos.
@@ -522,10 +548,10 @@ fn ajustar_navegador(s: &Servidor, args: &mut Vec<String>, env: &mut BTreeMap<St
             let porta = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
             args.extend(["--cdp-endpoint".into(), format!("http://127.0.0.1:{porta}")]);
             // o Flatpak só guarda o que está na pasta dele
-            let perfil = dirs::home_dir().context("sem pasta do usuário")?.join(".var/app").join(id).join(if cfg!(test) { format!("data/cerne-teste-{porta}") } else { "data/cerne-code-bui".into() });
+            let perfil = dirs::home_dir().context(t!("sem pasta do usuário"))?.join(".var/app").join(id).join(if cfg!(test) { format!("data/cerne-teste-{porta}") } else { "data/cerne-code-bui".into() });
             Ok(Some(Navegador { programa, perfil, porta, aberto: Default::default() }))
         }
-        None => bail!("não achei o {} neste computador. Instale-o, ou escolha outro navegador em Configurações, aba MCP", if p.edge { "Microsoft Edge" } else { "Google Chrome" }),
+        None => bail!(tf!("não achei o {} neste computador. Instale-o, ou escolha outro navegador em Configurações, aba MCP", if p.edge { "Microsoft Edge" } else { "Google Chrome" })),
     }
 }
 
@@ -551,14 +577,14 @@ impl Navegador {
         #[cfg(test)]
         c.arg("--headless=new");
         shell::apply_process_group(&mut c);
-        *aberto = Some(c.spawn().context("não consegui abrir o navegador")?);
+        *aberto = Some(c.spawn().context(t!("não consegui abrir o navegador"))?);
         for _ in 0..100 {
             if tokio::net::TcpStream::connect(("127.0.0.1", self.porta)).await.is_ok() {
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        bail!("o navegador não abriu em 20 segundos")
+        bail!(t!("o navegador não abriu em 20 segundos"))
     }
 
     /// Pede ao navegador que saia, para ele guardar os logins. A pasta do perfil só aparece nos processos dele, e o
@@ -622,10 +648,10 @@ impl Clientes {
     /// Liga o que falta. Um servidor que falha não impede os outros nem o turno: o usuário é avisado.
     pub async fn para_o_turno(&self, servidores: Vec<Servidor>, avisar: &Avisar) -> NoTurno {
         let ligados = futures_util::future::join_all(servidores.iter().map(|s| async move {
-            match self.pegar(s, || avisar(Evento::Estado(format!("Ligando o MCP {}…", s.nome)))).await {
+            match self.pegar(s, || avisar(Evento::Estado(tf!("Ligando o MCP {}…", s.nome)))).await {
                 Ok(v) => Some(v),
                 Err(e) => {
-                    avisar(Evento::Aviso(format!("O MCP {} ficou de fora: {e:#}", s.nome)));
+                    avisar(Evento::Aviso(tf!("O MCP {} ficou de fora: {e:#}", s.nome)));
                     None
                 }
             }
@@ -722,7 +748,7 @@ impl Clientes {
         };
         if s.nome == PLAYWRIGHT {
             tokio::time::timeout(PRAZO_DO_NAVEGADOR, v.chamar("browser_tabs", &json!({"action": "list"}))).await
-                .map_err(|_| anyhow!("O navegador não respondeu em 45 segundos. Com a extensão, instale-a no perfil escolhido, deixe uma aba aberta e autorize a conexão; depois tente de novo."))??;
+                .map_err(|_| anyhow!(t!("O navegador não respondeu em 45 segundos. Com a extensão, instale-a no perfil escolhido, deixe uma aba aberta e autorize a conexão; depois tente de novo.")))??;
         }
         Ok(v.ferramentas.iter().map(|(s, _)| s.clone()).collect())
     }

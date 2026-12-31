@@ -6,6 +6,7 @@ use crate::db::{Gasto, Linha, Medida};
 use crate::markdown::{self, No};
 use crate::passo::{Passo, TETO, limpar, tempo};
 use crate::tela::{Miniatura, imagem};
+use crate::lingua::{t, tf};
 
 /// O que aparece de uma mensagem do usuário sem expandir (as linhas, como no Cerne Code). A resposta do
 /// modelo aparece sempre inteira.
@@ -102,10 +103,10 @@ impl Mensagem {
 
     pub fn rotulo_do_botao(&self) -> String {
         match self.linhas {
-            _ if self.expandida => "Mostrar menos".into(),
-            Some(1) => "Mostrar mais 1 linha".into(),
-            Some(n) if n > 0 => format!("Mostrar mais {n} linhas"),
-            _ => "Mostrar tudo".into(),
+            _ if self.expandida => t!("Mostrar menos").into(),
+            Some(1) => t!("Mostrar mais 1 linha").into(),
+            Some(n) if n > 0 => tf!("Mostrar mais {n} linhas"),
+            _ => t!("Mostrar tudo").into(),
         }
     }
 
@@ -142,7 +143,7 @@ impl Mensagem {
             cartao = cartao.child(div().style(if texto { "margin-top: 11px" } else { "margin: -6px 0" }).children(self.pendentes.iter().enumerate().map(|(i, p)| p.desenhar(|d| d, ha.filter(|_| i == 0)).style("padding: 2px 0"))));
         }
         if self.faltam > 0 && self.expandida {
-            cartao = cartao.child(div().style("color: var(--suave); font-size: 13px; margin-top: 4px").child(format!("… mais {} caracteres", self.faltam)));
+            cartao = cartao.child(div().style("color: var(--suave); font-size: 13px; margin-top: 4px").child(tf!("… mais {} caracteres", self.faltam)));
         }
         if let Some(b) = botao {
             // sob o cartão do comando, que é recuado

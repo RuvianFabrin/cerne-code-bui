@@ -1,5 +1,7 @@
 //! O idioma da conversa por voz: o que o Whisper espera ouvir, a voz do Piper que responde e o que o próprio app fala.
 
+use crate::lingua::{self, Lingua};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Idioma {
     #[default]
@@ -40,6 +42,16 @@ impl Idioma {
 
     pub fn ler(chave: &str) -> Option<Self> {
         Self::TODOS.into_iter().find(|i| i.chave() == chave)
+    }
+
+    /// O das telas, para quem ainda não escolheu.
+    pub fn da_tela() -> Self {
+        match lingua::atual() {
+            Lingua::Portugues => Self::Portugues,
+            Lingua::Ingles => Self::Ingles,
+            Lingua::Espanhol => Self::Espanhol,
+            Lingua::Chines => Self::Chines,
+        }
     }
 
     /// No próprio idioma, para quem o fala se achar.

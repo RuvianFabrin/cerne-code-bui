@@ -23,6 +23,7 @@ mod encoding;
 mod history;
 mod importar;
 mod janela;
+mod lingua;
 mod markdown;
 mod models;
 mod passo;
@@ -39,6 +40,7 @@ use anyhow::{Result, bail};
 use blenderui::prelude::*;
 
 use provedor::conexoes;
+use crate::lingua::tf;
 
 /// O nome do arquivo `.desktop`: é por ele que o sistema dá o ícone à janela.
 const ID: &str = "cerne-code-bui";
@@ -56,6 +58,8 @@ fn main() -> Result<()> {
     let caminho = std::env::var_os("CERNE_BUI_DB").map_or_else(db::caminho_padrao, |c| Ok(PathBuf::from(c)))?;
     let origem = std::env::var_os("CERNE_BUI_ORIGEM").map_or_else(importar::origem_padrao, |c| Ok(PathBuf::from(c)))?;
     let mut banco = db::Banco::abrir(&caminho)?;
+
+    lingua::usar(idioma_da_tela(&banco)?);
 
     let comando = std::env::args().nth(1);
     match comando.as_deref() {
@@ -78,7 +82,7 @@ fn main() -> Result<()> {
     let mut aviso = String::new();
     // quem nunca usou o Cerne Code não tem o que importar
     if banco.sessoes()?.is_empty() && origem.exists() {
-        aviso = copiar(&mut banco, &origem).unwrap_or_else(|e| format!("Importação falhou: {e:#}"));
+        aviso = copiar(&mut banco, &origem).unwrap_or_else(|e| tf!("Importação falhou: {e:#}"));
     }
     // o que o modelo já não recebia no Cerne Code; sem isto a sessão só abre com mais contexto
     if let Err(e) = importar::trazer_janelas(&mut banco, &origem) {
@@ -139,17 +143,65 @@ fn main() -> Result<()> {
     atualizar::reabrir()
 }
 
+/// Inglês para quem chega agora. Quem já usava o app antes de haver a escolha continua em português.
+fn idioma_da_tela(banco: &db::Banco) -> Result<lingua::Lingua> {
+    if let Some(l) = banco.preferencia("idioma")?.and_then(|c| lingua::Lingua::ler(&c)) {
+        return Ok(l);
+    }
+    // a primeira abertura sempre deixa os servidores MCP guardados
+    let l = if banco.preferencia("servidores_mcp")?.is_some() { lingua::Lingua::Portugues } else { lingua::Lingua::Ingles };
+    banco.guardar_preferencia("idioma", l.chave())?;
+    Ok(l)
+}
+
 fn copiar(banco: &mut db::Banco, origem: &std::path::Path) -> Result<String> {
     let r = importar::importar(banco, origem)?;
-    let mut texto = format!("Importadas {} sessões, {} mensagens e {} ferramentas.", r.sessoes, r.mensagens, r.tarefas);
+    let mut texto = tf!("Importadas {} sessões, {} mensagens e {} ferramentas.", r.sessoes, r.mensagens, r.tarefas);
     if r.excluidas > 0 {
-        texto.push_str(&format!("\n{} não vieram: foram excluídas neste app.", r.excluidas));
+        texto.push_str(&tf!("\n{} não vieram: foram excluídas neste app.", r.excluidas));
     }
     if r.mantidas > 0 {
-        texto.push_str(&format!("\n{} mantidas como estão: já continuaram neste app.", r.mantidas));
+        texto.push_str(&tf!("\n{} mantidas como estão: já continuaram neste app.", r.mantidas));
     }
     for f in &r.falhas {
-        texto.push_str(&format!("\nFalhou: {f}"));
+        texto.push_str(&tf!("\nFalhou: {f}"));
     }
     Ok(texto)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use lingua::Lingua;
+
+    #[test]
+    fn quem_chega_agora_abre_em_ingles() {
+        let arq = std::env::temp_dir().join(format!("cerne-bui-lingua-{}.db", std::process::id()));
+        let abrir = || db::Banco::abrir(&arq).unwrap();
+        // novo: inglês, e assim continua depois de o app guardar o resto
+        assert_eq!(idioma_da_tela(&abrir()).unwrap(), Lingua::Ingles);
+        abrir().guardar_preferencia("servidores_mcp", "[]").unwrap();
+        assert_eq!(idioma_da_tela(&abrir()).unwrap(), Lingua::Ingles);
+        // o que a pessoa escolheu volta ao reabrir
+        abrir().guardar_preferencia("idioma", "zh").unwrap();
+        assert_eq!(idioma_da_tela(&abrir()).unwrap(), Lingua::Chines);
+        // de antes de haver a escolha: português
+        for fim in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{fim}", arq.display()));
+        }
+        abrir().guardar_preferencia("servidores_mcp", "[]").unwrap();
+        assert_eq!(idioma_da_tela(&abrir()).unwrap(), Lingua::Portugues);
+        // a sessão criada num idioma ainda ganha o nome da primeira mensagem em outro
+        lingua::usar(Lingua::Ingles);
+        let banco = abrir();
+        let id = banco.criar_sessao(None, "", None, &[]).unwrap();
+        assert_eq!(banco.sessao(&id).unwrap().titulo, "New session");
+        lingua::usar(Lingua::Portugues);
+        banco.nomear(&id, "Arrume o cupom").unwrap();
+        assert_eq!(banco.sessao(&id).unwrap().titulo, "Arrume o cupom");
+        assert_eq!(voz::idioma::Idioma::da_tela(), voz::idioma::Idioma::Portugues);
+        for fim in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{fim}", arq.display()));
+        }
+    }
 }

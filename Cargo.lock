@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "cerne-code-bui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -700,6 +700,7 @@ dependencies = [
  "blenderui",
  "bzip2 0.6.1",
  "calamine",
+ "cerne-idiomas",
  "cfb",
  "chardetng",
  "chrono",
@@ -741,6 +742,13 @@ dependencies = [
  "whisper-rs",
  "winresource",
  "zip 8.6.0",
+]
+
+[[package]]
+name = "cerne-idiomas"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

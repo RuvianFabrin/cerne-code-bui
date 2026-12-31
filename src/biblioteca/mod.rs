@@ -7,6 +7,7 @@ use anyhow::{Result, bail};
 use serde::Deserialize;
 
 use crate::db::Banco;
+use crate::lingua::t;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tipo {
@@ -120,13 +121,13 @@ impl Peca {
 
     pub fn conferir(&self) -> Result<()> {
         if self.nome.trim().is_empty() {
-            bail!("falta o nome");
+            bail!(t!("falta o nome"));
         }
         if self.texto.trim().is_empty() {
-            bail!("{}", if self.tipo == Tipo::Programa { "falta o código" } else { "faltam as instruções" });
+            bail!("{}", if self.tipo == Tipo::Programa { t!("falta o código") } else { t!("faltam as instruções") });
         }
         if matches!(self.tipo, Tipo::Skill | Tipo::Programa) && self.descricao.trim().is_empty() {
-            bail!("falta dizer quando usar: é por aí que o modelo escolhe");
+            bail!(t!("falta dizer quando usar: é por aí que o modelo escolhe"));
         }
         Ok(())
     }
