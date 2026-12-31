@@ -9,18 +9,32 @@ Só x86_64, em distribuições de 2022 para cá (glibc 2.35 ou mais nova):
 
 - **Portátil**: `Cerne_Code_BUI-…-x86_64.AppImage`. Marque como executável e abra com dois cliques.
 - **Debian, Ubuntu, Mint**: `cerne-code-bui_…_amd64.deb`, com `sudo apt install ./arquivo.deb`.
+- **Fedora e openSUSE**: `cerne-code-bui-…x86_64.rpm`, com `sudo dnf install ./arquivo.rpm` ou
+  `sudo zypper install --allow-unsigned-rpm ./arquivo.rpm`.
 - **Arch**: `cerne-code-bui-…-x86_64.pkg.tar.zst`, com `sudo pacman -U arquivo`.
 
-Os pacotes põem o app no menu, com ícone. As sessões ficam em `~/.local/share/cerne-code-bui` nos três casos, e
+Os pacotes põem o app no menu, com ícone. As sessões ficam em `~/.local/share/cerne-code-bui` em todos os casos, e
 não saem ao desinstalar.
 
-Para montar os três em `target/pacotes`, com o podman:
+Para montar todos em `target/pacotes`, com o podman:
 
 ```bash
 mise run empacotar
 ```
 
-A compilação é feita num Ubuntu 22.04 (`empacotar/linux/`). O pacote do Arch só sai onde houver `makepkg`.
+A compilação é feita num Ubuntu 22.04 (`empacotar/linux/`). O pacote do Arch usa o `makepkg` daqui ou, onde não houver, um
+contêiner do Arch. `bash empacotar/linux/conferir.sh` instala cada um numa distribuição limpa.
+
+## Instalar no Windows e no macOS
+
+**O app ainda não foi usado nesses sistemas**: os arquivos são compilados e testados só pelas máquinas do GitHub.
+
+- **Windows**: `…-windows-x64-instalador.exe` (instala só para o seu usuário, sem administrador) ou `…-windows-x64.exe`, portátil.
+  No aviso do SmartScreen: *Mais informações* → *Executar assim mesmo*.
+- **macOS**: `…-macos-arm64.dmg` (chip da Apple) ou `…-macos-x64.dmg` (Intel). Arraste o app para Aplicativos. Na primeira vez:
+  *Ajustes do Sistema* → *Privacidade e Segurança* → *Abrir Mesmo Assim*.
+
+Os avisos aparecem porque os arquivos não têm certificado pago da Microsoft nem da Apple.
 
 ## Atualizações
 
@@ -33,16 +47,19 @@ na hora ou desligar a consulta ao abrir.
 | Instalado como | Como troca |
 |---|---|
 | AppImage | põe o arquivo novo no lugar do antigo |
-| Pacote do Arch ou do Debian | o sistema pede a senha (`pkexec`) e instala com o `pacman` ou o `apt-get` |
-| `.exe` solto, no Windows | muda o nome do antigo e põe o novo no lugar (ainda não testado no Windows) |
+| Pacote do Arch, Debian, Fedora ou openSUSE | o sistema pede a senha (`pkexec`) e instala com `pacman`, `apt-get`, `dnf` ou `zypper` |
+| Windows, instalado ou portátil | muda o nome do antigo e põe o novo no lugar (ainda não testado no Windows) |
+| App do macOS | copia o app de dentro do `.dmg` e troca pelo antigo (ainda não testado num Mac de verdade) |
 | Compilado por você | só abre a página de versões |
 
 Para publicar uma versão:
 
-1. Aumente `version` no `Cargo.toml` e rode `mise run empacotar`.
-2. No GitHub, crie uma *release* com a etiqueta `v` + versão (`v0.2.0`), escreva o que mudou e anexe os três arquivos de
-   `target/pacotes` **sem mudar os nomes**. No Windows, o nome é `cerne-code-bui-0.2.0-windows-x64.exe`.
-3. Publique só depois de anexar tudo. Rascunhos e *pre-releases* não são oferecidos.
+1. Aumente `version` no `Cargo.toml` e escreva as novidades em `NOVIDADES.md`: é o texto que o app mostra.
+2. Faça o commit e envie. O GitHub testa e monta tudo (`.github/workflows/pacotes.yml`); os pacotes ficam 14 dias em *Actions*.
+3. Com tudo verde, crie a etiqueta: `git tag v0.2.0 && git push origin v0.2.0`. O GitHub monta de novo e publica a *release* com
+   todos os arquivos e o `SHA256SUMS.txt`. Se a etiqueta não bater com a versão do `Cargo.toml`, ele para.
+
+Os nomes dos arquivos não podem mudar: é por eles que o app acha o pacote certo. Rascunhos e *pre-releases* não são oferecidos.
 
 Para experimentar sem publicar, `CERNE_BUI_ATUALIZACOES=http://127.0.0.1:porta` troca o GitHub por um servidor local, que responde
 em `/latest` como a API de *releases*, com os arquivos em `/download/<etiqueta>/<nome>`.
@@ -65,7 +82,8 @@ mise run importar
 No **Windows** o app ainda não foi testado. Para compilar, instale o
 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com “Desenvolvimento para desktop com
 C++”, o [LLVM](https://github.com/llvm/llvm-project/releases) (o `whisper-rs` usa a `libclang`) e o [Rust](https://rustup.rs).
-Depois, na pasta do projeto, num “Developer PowerShell for VS”: `cargo run --release`.
+Depois, na pasta do projeto, num “Developer PowerShell for VS”: `cargo run --release`. Os pacotes saem com
+`empacotar/windows/montar.ps1` (precisa do Inno Setup 6) e, no macOS, com `empacotar/macos/montar.sh`.
 
 Sessões que já continuaram neste app não são tocadas; as outras são substituídas. Os arquivos do Cerne
 Code só são lidos. O banco fica em `~/.local/share/cerne-code-bui/cerne.db`.

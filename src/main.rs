@@ -5,6 +5,9 @@
 //!
 //! `CERNE_BUI_DB` troca o arquivo do banco; `CERNE_BUI_ORIGEM`, a pasta de sessões.
 
+// no Windows, sem a janela preta do console atrás
+#![cfg_attr(all(windows, not(debug_assertions), not(test)), windows_subsystem = "windows")]
+
 mod agente;
 mod anexos;
 mod aparencia;

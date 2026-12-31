@@ -41,3 +41,9 @@ Description: Agente de código local, com modelos locais e da web
  Cerne Code com interface nativa (BUI) e sessões em SQLite.
 C
 dpkg-deb --root-owner-group -Zxz --build $P "/saida/${NOME}_${VERSAO}_amd64.deb" > /dev/null
+
+# .rpm, para Fedora e openSUSE: o rpmbuild descobre as bibliotecas pedidas, com nomes que valem nas duas
+R=/obra/rpm
+rm -rf $R; mkdir -p $R
+rpmbuild -bb --quiet --define "_topdir $R" --define "arvore $A" --define "versao $VERSAO" --define "_binary_payload w19.zstdio" --buildroot $R/raiz empacotar/linux/$NOME.spec
+cp $R/RPMS/x86_64/*.rpm /saida/

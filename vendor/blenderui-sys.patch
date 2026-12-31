@@ -314,3 +314,18 @@
      XMapWindow(g_dpy, win->xid);
      XFlush(g_dpy);
      win->render_pending = 1;
+--- a/csrc/kit/intern/kit_window_win32.c
++++ b/csrc/kit/intern/kit_window_win32.c
+@@ -1306,7 +1306,11 @@
+     wc.hInstance = inst;
+     wc.hCursor = NULL; /* WM_SETCURSOR */
+     wc.lpszClassName = k_class;
+-    wc.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION);
++    /* CERNE: the program's own icon (resource 1), when it has one */
++    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
++    if (!wc.hIcon) {
++      wc.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION);
++    }
+     if (!RegisterClassExW(&wc)) {
+       return NULL;
+     }

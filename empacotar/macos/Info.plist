@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+  <key>CFBundleName</key><string>Cerne Code BUI</string>
+  <key>CFBundleDisplayName</key><string>Cerne Code BUI</string>
+  <key>CFBundleExecutable</key><string>cerne-code-bui</string>
+  <key>CFBundleIdentifier</key><string>io.github.ruvianfabrin.cerne-code-bui</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSAO@</string>
+  <key>CFBundleVersion</key><string>@VERSAO@</string>
+  <key>CFBundleIconFile</key><string>icone</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>LSMinimumSystemVersion</key><string>@MINIMO@</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Para você conversar por voz. O áudio não sai deste computador.</string>
+</dict>
+</plist>

@@ -7,7 +7,9 @@
 **A coding agent in a native desktop app. Local or cloud models, no webview.**
 
 ![Rust](https://img.shields.io/badge/Rust-2024-b7410e?logo=rust&logoColor=white)
-![Platform](https://img.shields.io/badge/Linux-x86__64-1793d1?logo=linux&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-x86__64-1793d1?logo=linux&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-untested-lightgrey)
+![macOS](https://img.shields.io/badge/macOS-untested-lightgrey?logo=apple&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-4f46e5)
 
 [English](#english) · [Português](#português) · [Download](https://github.com/RuvianFabrin/cerne-code-bui/releases)
@@ -28,6 +30,7 @@ local SQLite database.
 
 ### Highlights
 
+- **High performance**: the window is on screen in about 120 milliseconds, using under 60 MB of memory.<sup>1</sup>
 - **Any model**: llama.cpp, Ollama, LM Studio, OpenRouter, or any server that speaks the OpenAI API.
 - **You are in control**: in *Manual* mode every tool asks first. In *YOLO* mode the agent works on its own, and you can still
   accept or reject each edit afterwards.
@@ -38,6 +41,8 @@ local SQLite database.
 - **Attachments**: images, PDF, Word, LibreOffice, spreadsheets, slides, e-books and plain text.
 - **Built-in updates**: it tells you when there is a new version, shows the download progress and installs it.
 - **Keys kept safe**: API keys go to your system's keyring, never to the database.
+
+<sub>1. Median of 12 launches of the installed app on a Linux PC, with a small demo database.</sub>
 
 ### Screenshots
 
@@ -52,16 +57,27 @@ local SQLite database.
 
 ### Install
 
-Linux x86_64, on distributions from 2022 onwards (glibc 2.35 or newer). Get the file from
-[Releases](https://github.com/RuvianFabrin/cerne-code-bui/releases):
+Get the file for your system from [Releases](https://github.com/RuvianFabrin/cerne-code-bui/releases):
 
 | System | File | How |
 |---|---|---|
-| Any distribution | `Cerne_Code_BUI-…-x86_64.AppImage` | make it executable and open it |
+| Any Linux distribution | `Cerne_Code_BUI-…-x86_64.AppImage` | make it executable and open it |
 | Debian, Ubuntu, Mint | `cerne-code-bui_…_amd64.deb` | `sudo apt install ./file.deb` |
+| Fedora | `cerne-code-bui-…x86_64.rpm` | `sudo dnf install ./file.rpm` |
+| openSUSE | `cerne-code-bui-…x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./file.rpm` |
 | Arch | `cerne-code-bui-…-x86_64.pkg.tar.zst` | `sudo pacman -U file` |
+| Windows (installer) ⚠️ | `cerne-code-bui-…-windows-x64-instalador.exe` | open it; no administrator needed |
+| Windows (portable) ⚠️ | `cerne-code-bui-…-windows-x64.exe` | just open it |
+| macOS, Apple chip ⚠️ | `cerne-code-bui-…-macos-arm64.dmg` | drag the app to Applications |
+| macOS, Intel ⚠️ | `cerne-code-bui-…-macos-x64.dmg` | drag the app to Applications |
 
-Voice needs a CPU with AVX2. **Windows** support is written but has not been compiled or tested yet.
+> ⚠️ **You can install it on Windows and macOS, but nobody has used the app on them yet.** GitHub builds these files
+> automatically. If something breaks, please [open an issue](https://github.com/RuvianFabrin/cerne-code-bui/issues).
+>
+> They are not signed, so the system warns you the first time. On Windows: *More info* → *Run anyway*. On macOS:
+> *System Settings* → *Privacy & Security* → *Open Anyway*.
+
+Linux needs a distribution from 2022 onwards (glibc 2.35 or newer). On PCs, voice needs a CPU with AVX2.
 
 ### Build from source
 
@@ -75,7 +91,8 @@ mise install
 mise run dev
 ```
 
-`mise run test` runs the tests, and `mise run empacotar` builds the three Linux packages (needs podman).
+`mise run test` runs the tests, and `mise run empacotar` builds the Linux packages (needs podman). For Windows and macOS, use
+`empacotar/windows/montar.ps1` and `empacotar/macos/montar.sh`.
 
 ### Learn more
 
@@ -96,6 +113,7 @@ SQLite no seu computador.
 
 ### Destaques
 
+- **Alta performance**: a janela aparece em cerca de 120 milésimos de segundo, com menos de 60 MB de memória.<sup>1</sup>
 - **Qualquer modelo**: llama.cpp, Ollama, LM Studio, OpenRouter ou qualquer servidor no formato da API da OpenAI.
 - **Você no controle**: no modo *Manual*, cada ferramenta pede permissão. No *YOLO*, o agente trabalha sozinho, e você ainda
   aceita ou rejeita cada edição depois.
@@ -107,6 +125,8 @@ SQLite no seu computador.
 - **Anexos**: imagens, PDF, Word, LibreOffice, planilhas, apresentações, livros e texto.
 - **Atualização por dentro do app**: avisa quando há versão nova, mostra o download andando e instala.
 - **Chaves protegidas**: as chaves de API ficam no cofre do sistema, nunca no banco.
+
+<sub>1. Mediana de 12 aberturas do app instalado num PC com Linux, com um banco pequeno de demonstração.</sub>
 
 ### Telas
 
@@ -121,16 +141,27 @@ SQLite no seu computador.
 
 ### Instalar
 
-Linux x86_64, em distribuições de 2022 para cá (glibc 2.35 ou mais nova). Baixe o arquivo em
-[Releases](https://github.com/RuvianFabrin/cerne-code-bui/releases):
+Baixe o arquivo do seu sistema em [Releases](https://github.com/RuvianFabrin/cerne-code-bui/releases):
 
 | Sistema | Arquivo | Como |
 |---|---|---|
-| Qualquer distribuição | `Cerne_Code_BUI-…-x86_64.AppImage` | marque como executável e abra |
+| Qualquer distribuição Linux | `Cerne_Code_BUI-…-x86_64.AppImage` | marque como executável e abra |
 | Debian, Ubuntu, Mint | `cerne-code-bui_…_amd64.deb` | `sudo apt install ./arquivo.deb` |
+| Fedora | `cerne-code-bui-…x86_64.rpm` | `sudo dnf install ./arquivo.rpm` |
+| openSUSE | `cerne-code-bui-…x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./arquivo.rpm` |
 | Arch | `cerne-code-bui-…-x86_64.pkg.tar.zst` | `sudo pacman -U arquivo` |
+| Windows (instalador) ⚠️ | `cerne-code-bui-…-windows-x64-instalador.exe` | abra; não precisa de administrador |
+| Windows (portátil) ⚠️ | `cerne-code-bui-…-windows-x64.exe` | é só abrir |
+| macOS, chip da Apple ⚠️ | `cerne-code-bui-…-macos-arm64.dmg` | arraste o app para Aplicativos |
+| macOS, Intel ⚠️ | `cerne-code-bui-…-macos-x64.dmg` | arraste o app para Aplicativos |
 
-A voz precisa de um processador com AVX2. O suporte ao **Windows** está escrito, mas ainda não foi compilado nem testado.
+> ⚠️ **Dá para instalar no Windows e no macOS, mas ninguém usou o app neles ainda.** O GitHub monta esses arquivos
+> automaticamente. Se algo falhar, [abra uma issue](https://github.com/RuvianFabrin/cerne-code-bui/issues).
+>
+> Eles não têm assinatura, então o sistema avisa na primeira vez. No Windows: *Mais informações* → *Executar assim mesmo*. No
+> macOS: *Ajustes do Sistema* → *Privacidade e Segurança* → *Abrir Mesmo Assim*.
+
+O Linux precisa ser uma distribuição de 2022 para cá (glibc 2.35 ou mais nova). Em PCs, a voz precisa de um processador com AVX2.
 
 ### Compilar
 
@@ -144,7 +175,8 @@ mise install
 mise run dev
 ```
 
-`mise run test` roda os testes, e `mise run empacotar` monta os três pacotes para Linux (precisa do podman).
+`mise run test` roda os testes, e `mise run empacotar` monta os pacotes para Linux (precisa do podman). No Windows e
+no macOS, use `empacotar/windows/montar.ps1` e `empacotar/macos/montar.sh`.
 
 ### Saiba mais
 

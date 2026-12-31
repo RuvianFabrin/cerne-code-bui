@@ -1306,7 +1306,11 @@ BKWindow *BK_window_new(BKContext *ctx, const char *title, int width, int height
     wc.hInstance = inst;
     wc.hCursor = NULL; /* WM_SETCURSOR */
     wc.lpszClassName = k_class;
-    wc.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION);
+    /* CERNE: the program's own icon (resource 1), when it has one */
+    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    if (!wc.hIcon) {
+      wc.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION);
+    }
     if (!RegisterClassExW(&wc)) {
       return NULL;
     }

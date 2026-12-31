@@ -1,0 +1,182 @@
+name: Pacotes
+
+# A cada envio: testa nos três sistemas e monta todos os pacotes, que ficam 14 dias em "Artifacts".
+# Numa etiqueta (v0.2.0), publica também a versão, com o texto de NOVIDADES.md. É dela que o app se atualiza.
+#
+#   1. Aumente `version` no Cargo.toml e escreva o NOVIDADES.md.
+#   2. git commit -am "Versão 0.2.0" && git push
+#   3. git tag v0.2.0 && git push origin v0.2.0
+on:
+  push:
+    branches: [main, pacotes]
+    tags: ["v*.*.*"]
+    paths-ignore: ["**/*.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pacotes-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # uma etiqueta diferente da versão do app o faria pedir atualização para sempre
+  versao:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - if: github.ref_type == 'tag'
+        run: |
+          no_app=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "v$no_app" ] || { echo "::error::A etiqueta $GITHUB_REF_NAME não bate com a versão $no_app do Cargo.toml"; exit 1; }
+
+  testes-linux:
+    name: Linux (testes)
+    needs: versao
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwayland-dev wayland-protocols libxkbcommon-dev libx11-dev libxi-dev libxext-dev \
+            libegl-dev libgl-dev libdbus-1-dev libasound2-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          rustup update stable --no-self-update && rustup default stable
+          sh empacotar/sherpa.sh linux-x64 "$RUNNER_TEMP/sherpa"
+      - name: Testar
+        shell: bash
+        env:
+          SHERPA_ONNX_ARCHIVE_DIR: ${{ runner.temp }}/sherpa
+          WHISPER_DONT_GENERATE_BINDINGS: "1"
+        run: cargo test --release --locked 2>&1 | tee registro.txt
+      - if: failure()
+        shell: bash
+        run: bash empacotar/relatar.sh
+
+  linux:
+    name: Linux (AppImage, deb, rpm e Arch)
+    needs: versao
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # o mesmo Rust e o mesmo cmake do mise.toml; a compilação é num contêiner do Ubuntu 22.04
+      - uses: jdx/mise-action@v5
+      - name: Montar
+        shell: bash
+        run: sh empacotar/linux/montar.sh 2>&1 | tee registro.txt
+      - name: Instalar em cada distribuição
+        shell: bash
+        run: bash empacotar/linux/conferir.sh 2>&1 | tee registro.txt
+      - if: failure()
+        shell: bash
+        run: bash empacotar/relatar.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacotes-linux
+          path: target/pacotes/*
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows (exe e instalador)
+    needs: versao
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\sherpa
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          rustup update stable --no-self-update && rustup default stable
+          sh empacotar/sherpa.sh win-x64 sherpa
+      - name: Montar
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          ./empacotar/windows/montar.ps1 2>&1 | Tee-Object registro.txt
+          exit $LASTEXITCODE
+      - name: Testar
+        run: cargo test --release --locked 2>&1 | tee registro.txt
+      - if: failure()
+        run: bash empacotar/relatar.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pacotes-windows
+          path: target/pacotes/*
+          retention-days: 14
+
+  macos:
+    name: macOS (${{ matrix.nome }})
+    needs: versao
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: Apple, sistema: macos-15, voz: osx-arm64 }
+          - { nome: Intel, sistema: macos-15-intel, voz: osx-x64 }
+    runs-on: ${{ matrix.sistema }}
+    env:
+      SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}/sherpa
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.voz }}
+      - run: |
+          rustup update stable --no-self-update && rustup default stable
+          sh empacotar/sherpa.sh ${{ matrix.voz }} sherpa
+      - name: Montar
+        shell: bash
+        run: sh empacotar/macos/montar.sh 2>&1 | tee registro.txt
+      - name: Testar
+        shell: bash
+        run: cargo test --release --locked 2>&1 | tee registro.txt
+      - if: failure()
+        shell: bash
+        run: bash empacotar/relatar.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pacotes-macos-${{ matrix.voz }}
+          path: target/pacotes/*
+          retention-days: 14
+
+  publicar:
+    name: Publicar a versão
+    if: github.ref_type == 'tag'
+    needs: [testes-linux, linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pacotes-*
+          path: pacotes
+          merge-multiple: true
+      - name: Conferir se veio tudo
+        run: |
+          cd pacotes
+          for f in '*.AppImage' '*.deb' '*.rpm' '*.pkg.tar.zst' '*-windows-x64.exe' '*-windows-x64-instalador.exe' '*-macos-arm64.dmg' '*-macos-x64.dmg'; do
+            ls $f > /dev/null || { echo "::error::Faltou $f"; exit 1; }
+          done
+          sha256sum -- * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt
+      # fica em rascunho até todos os arquivos subirem: o app nunca vê uma versão pela metade
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: Cerne Code BUI ${{ github.ref_name }}
+          body_path: NOVIDADES.md
+          files: pacotes/*
+          fail_on_unmatched_files: true

@@ -346,6 +346,7 @@ pub struct Whisper(whisper_rs::WhisperState);
 impl Whisper {
     pub fn abrir(modelo: &Path) -> Result<Self> {
         #[cfg(target_arch = "x86_64")]
+        #[cfg(target_arch = "x86_64")]
         if !(is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") && is_x86_feature_detected!("f16c")) {
             bail!("a transcrição precisa de um processador com AVX2 (de 2013 em diante)");
         }

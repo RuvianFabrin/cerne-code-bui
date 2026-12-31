@@ -25,6 +25,10 @@ pub enum Instalacao {
     Pacman(PathBuf),
     /// Pacote do Debian, idem.
     Deb(PathBuf),
+    /// Pacote do Fedora ou do openSUSE, idem.
+    Rpm(PathBuf),
+    /// A pasta `.app` do macOS.
+    Mac(PathBuf),
     /// O programa solto, como no Windows.
     Solto(PathBuf),
     /// Compilado pelo usuário, ou de um jeito que o app não sabe trocar: só mostra a página.
@@ -38,6 +42,8 @@ impl Instalacao {
             Self::AppImage(_) => n.ends_with("x86_64.appimage"),
             Self::Pacman(_) => n.ends_with("x86_64.pkg.tar.zst"),
             Self::Deb(_) => n.ends_with("amd64.deb"),
+            Self::Rpm(_) => n.ends_with("x86_64.rpm"),
+            Self::Mac(_) => n.ends_with(if cfg!(target_arch = "aarch64") { "macos-arm64.dmg" } else { "macos-x64.dmg" }),
             Self::Solto(_) => cfg!(windows) && n.ends_with("windows-x64.exe"),
             Self::Outra => false,
         }
@@ -45,12 +51,12 @@ impl Instalacao {
 
     /// O sistema vai abrir a janela dele de senha.
     pub fn pede_senha(&self) -> bool {
-        matches!(self, Self::Pacman(_) | Self::Deb(_))
+        matches!(self, Self::Pacman(_) | Self::Deb(_) | Self::Rpm(_))
     }
 
     fn programa(&self) -> Option<&Path> {
         match self {
-            Self::AppImage(p) | Self::Pacman(p) | Self::Deb(p) | Self::Solto(p) => Some(p),
+            Self::AppImage(p) | Self::Pacman(p) | Self::Deb(p) | Self::Rpm(p) | Self::Mac(p) | Self::Solto(p) => Some(p),
             Self::Outra => None,
         }
     }
@@ -104,6 +110,9 @@ fn instalacao() -> Instalacao {
         let compilado = programa.components().any(|c| c.as_os_str() == "target");
         return if compilado { Instalacao::Outra } else { Instalacao::Solto(programa) };
     }
+    if cfg!(target_os = "macos") {
+        return pacote_do_mac(&programa).map_or(Instalacao::Outra, Instalacao::Mac);
+    }
     if !programa.starts_with("/usr/bin") {
         return Instalacao::Outra;
     }
@@ -112,9 +121,18 @@ fn instalacao() -> Instalacao {
         Instalacao::Pacman(programa)
     } else if dono("/usr/bin/dpkg", "-S") {
         Instalacao::Deb(programa)
+    } else if dono("/usr/bin/rpm", "-qf") {
+        Instalacao::Rpm(programa)
     } else {
         Instalacao::Outra
     }
+}
+
+/// `X.app` de `X.app/Contents/MacOS/programa`. Aberto direto do `.dmg`, ou da cópia temporária que o macOS faz de um app
+/// recém-baixado, não há o que trocar.
+fn pacote_do_mac(programa: &Path) -> Option<PathBuf> {
+    let app = programa.ancestors().nth(3).filter(|a| a.extension().is_some_and(|e| e == "app"))?;
+    (!app.starts_with("/Volumes") && !app.components().any(|c| c.as_os_str() == "AppTranslocation")).then(|| app.into())
 }
 
 /// Onde procurar: a API e o começo que o endereço de todo pacote precisa ter.
@@ -235,6 +253,9 @@ pub fn instalar(nova: &Nova, arquivo: &Path) -> Result<()> {
         Instalacao::Solto(atual) => trocar(arquivo, sha, atual, true),
         Instalacao::Pacman(_) => pelo_sistema(arquivo, sha, &["/usr/bin/pacman", "-U", "--noconfirm"]),
         Instalacao::Deb(_) => pelo_sistema(arquivo, sha, &["/usr/bin/apt-get", "install", "-y"]),
+        Instalacao::Rpm(_) if Path::new("/usr/bin/zypper").exists() => pelo_sistema(arquivo, sha, &["/usr/bin/zypper", "--non-interactive", "install", "--allow-unsigned-rpm"]),
+        Instalacao::Rpm(_) => pelo_sistema(arquivo, sha, &["/usr/bin/dnf", "install", "-y"]),
+        Instalacao::Mac(app) => trocar_app(arquivo, sha, app),
         Instalacao::Outra => bail!("esta cópia não se atualiza sozinha"),
     }
 }
@@ -242,12 +263,7 @@ pub fn instalar(nova: &Nova, arquivo: &Path) -> Result<()> {
 /// A cópia é conferida ao lado do programa e só então toma o nome dele: uma queda no meio não deixa um pela metade.
 /// `afastar`: o Windows não deixa escrever por cima de um programa aberto, mas deixa mudar o nome dele.
 fn trocar(novo: &Path, sha: &str, atual: &Path, afastar: bool) -> Result<()> {
-    let ao_lado = |fim: &str| {
-        let mut nome = atual.file_name().unwrap_or_default().to_os_string();
-        nome.push(fim);
-        atual.with_file_name(nome)
-    };
-    let (copia, velho) = (ao_lado(".novo"), ao_lado(".velho"));
+    let (copia, velho) = (ao_lado(atual, ".novo"), ao_lado(atual, ".velho"));
     let feito = (|| {
         let saida = std::fs::File::create(&copia).with_context(|| format!("não posso escrever em {}", atual.parent().unwrap_or(atual).display()))?;
         if copiar_somando(novo, &saida)? != sha {
@@ -273,12 +289,49 @@ fn trocar(novo: &Path, sha: &str, atual: &Path, afastar: bool) -> Result<()> {
     feito
 }
 
+fn ao_lado(caminho: &Path, fim: &str) -> PathBuf {
+    let mut nome = caminho.file_name().unwrap_or_default().to_os_string();
+    nome.push(fim);
+    caminho.with_file_name(nome)
+}
+
+/// Abre o `.dmg` sem mostrar no Finder, copia o app dele para o lado do atual e troca os nomes.
+fn trocar_app(dmg: &Path, sha: &str, app: &Path) -> Result<()> {
+    conferir(dmg, sha)?;
+    let rodar = |programa: &str, args: &[&std::ffi::OsStr]| -> Result<()> {
+        let s = Command::new(programa).args(args).stdin(std::process::Stdio::null()).output()?;
+        anyhow::ensure!(s.status.success(), "{programa}: {}", String::from_utf8_lossy(&s.stderr).trim());
+        Ok(())
+    };
+    let ponto = dmg.with_extension("aberto");
+    std::fs::create_dir_all(&ponto)?;
+    let (copia, velho) = (ao_lado(app, ".novo"), ao_lado(app, ".velho"));
+    rodar("/usr/bin/hdiutil", &["attach".as_ref(), "-nobrowse".as_ref(), "-readonly".as_ref(), "-noautoopen".as_ref(), "-mountpoint".as_ref(), ponto.as_os_str(), dmg.as_os_str()])?;
+    let feito = (|| {
+        let novo = std::fs::read_dir(&ponto)?.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "app")).context("o pacote veio sem o app")?;
+        for resto in [&copia, &velho] {
+            let _ = std::fs::remove_dir_all(resto);
+        }
+        rodar("/usr/bin/ditto", &[novo.as_os_str(), copia.as_os_str()])?;
+        std::fs::rename(app, &velho)?;
+        std::fs::rename(&copia, app).inspect_err(|_| {
+            let _ = std::fs::rename(&velho, app);
+        })?;
+        // o programa aberto segue rodando: o macOS só solta os arquivos dele no fim
+        let _ = std::fs::remove_dir_all(&velho);
+        Ok(())
+    })();
+    if feito.is_err() {
+        let _ = std::fs::remove_dir_all(&copia);
+    }
+    let _ = rodar("/usr/bin/hdiutil", &["detach".as_ref(), "-force".as_ref(), ponto.as_os_str()]);
+    feito
+}
+
 /// Na abertura seguinte o programa antigo já pode ser apagado.
 pub fn apagar_o_velho() {
     if let Some(p) = PARTIDA.get().and_then(|p| p.programa.as_ref()).filter(|_| cfg!(windows)) {
-        let mut nome = p.file_name().unwrap_or_default().to_os_string();
-        nome.push(".velho");
-        let _ = std::fs::remove_file(p.with_file_name(nome));
+        let _ = std::fs::remove_file(ao_lado(p, ".velho"));
     }
 }
 
@@ -305,7 +358,12 @@ pub fn reabrir_ao_sair(nova: &Nova) {
 
 pub fn reabrir() -> Result<()> {
     let Some(programa) = REABRIR.lock().unwrap().take() else { return Ok(()) };
-    let mut c = Command::new(&programa);
+    // um `.app` é uma pasta: quem abre é o sistema
+    let mac = programa.extension().is_some_and(|e| e == "app");
+    let mut c = Command::new(if mac { Path::new("/usr/bin/open") } else { &programa });
+    if mac {
+        c.arg("-n").arg(&programa);
+    }
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0); // fechar o terminal de onde este abriu não a derruba
     c.stdin(std::process::Stdio::null()).spawn().with_context(|| format!("abrindo {}", programa.display()))?;
@@ -355,7 +413,8 @@ pub mod testes {
         let o = Origem::padrao();
         let a = |nome: &str| json!({"name": nome, "size": 10, "digest": format!("sha256:{}", "a".repeat(64)), "browser_download_url": format!("{}{etiqueta}/{nome}", o.pacotes)});
         json!({"tag_name": etiqueta, "body": "notas", "assets": [
-            a("Cerne_Code_BUI-0.2.0-x86_64.AppImage"), a("cerne-code-bui-0.2.0-1-x86_64.pkg.tar.zst"), a("cerne-code-bui_0.2.0_amd64.deb"),
+            a("Cerne_Code_BUI-0.2.0-x86_64.AppImage"), a("cerne-code-bui-0.2.0-1-x86_64.pkg.tar.zst"), a("cerne-code-bui_0.2.0_amd64.deb"), a("cerne-code-bui-0.2.0-1.x86_64.rpm"),
+            a("cerne-code-bui-0.2.0-macos-arm64.dmg"), a("cerne-code-bui-0.2.0-macos-x64.dmg"), a("cerne-code-bui-0.2.0-windows-x64-instalador.exe"), a("cerne-code-bui-0.2.0-windows-x64.exe"),
         ]})
     }
 
@@ -363,9 +422,11 @@ pub mod testes {
     fn so_oferece_o_que_e_mais_novo_e_do_mesmo_formato() {
         let o = Origem::padrao();
         let ver = |v: &Value, i: Instalacao| escolher(v, &o, i, "0.1.10");
-        for (i, fim) in [(Instalacao::AppImage("a".into()), ".AppImage"), (Instalacao::Pacman("a".into()), ".pkg.tar.zst"), (Instalacao::Deb("a".into()), ".deb")] {
+        for (i, fim) in [(Instalacao::AppImage("a".into()), ".AppImage"), (Instalacao::Pacman("a".into()), ".pkg.tar.zst"), (Instalacao::Deb("a".into()), ".deb"), (Instalacao::Rpm("a".into()), ".rpm"), (Instalacao::Mac("a".into()), if cfg!(target_arch = "aarch64") { "arm64.dmg" } else { "x64.dmg" })] {
             assert!(ver(&versao("v0.2.0"), i).unwrap().pacote.unwrap().nome.ends_with(fim));
         }
+        let solto = ver(&versao("v0.2.0"), Instalacao::Solto("a".into())).unwrap().pacote;
+        assert_eq!(solto.map(|p| p.nome), cfg!(windows).then(|| "cerne-code-bui-0.2.0-windows-x64.exe".into()));
         // 0.1.9 é mais velha que 0.1.10, embora venha depois na ordem alfabética
         for velha in ["v0.1.9", "v0.1.10", "v0.0.9", "qualquer"] {
             assert_eq!(ver(&versao(velha), Instalacao::Outra), None, "{velha}");
@@ -380,6 +441,32 @@ pub mod testes {
             v["assets"][0][campo] = valor;
             assert_eq!(ver(&v, Instalacao::AppImage("a".into())).unwrap().pacote, None, "{campo}");
         }
+    }
+
+    #[test]
+    fn acha_o_app_do_mac() {
+        assert_eq!(pacote_do_mac("/Applications/Cerne Code BUI.app/Contents/MacOS/cerne-code-bui".as_ref()), Some("/Applications/Cerne Code BUI.app".into()));
+        for fora in ["/Volumes/Cerne/C.app/Contents/MacOS/c", "/private/var/folders/x/AppTranslocation/1/d/C.app/Contents/MacOS/c", "/Users/a/cerne/target/release/c"] {
+            assert_eq!(pacote_do_mac(fora.as_ref()), None, "{fora}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn troca_o_app_pelo_do_dmg() {
+        let d = pasta("mac");
+        for (onde, texto) in [("Aplicativos", "velho"), ("dmg", "novo")] {
+            std::fs::create_dir_all(d.join(onde).join("C.app/Contents")).unwrap();
+            std::fs::write(d.join(onde).join("C.app/Contents/a"), texto).unwrap();
+        }
+        let (dmg, app) = (d.join("c.dmg"), d.join("Aplicativos/C.app"));
+        assert!(Command::new("hdiutil").args(["create", "-fs", "HFS+", "-srcfolder"]).arg(d.join("dmg")).arg(&dmg).status().unwrap().success());
+        assert!(trocar_app(&dmg, &"0".repeat(64), &app).is_err());
+        assert_eq!(std::fs::read(app.join("Contents/a")).unwrap(), b"velho");
+        trocar_app(&dmg, &sha(&std::fs::read(&dmg).unwrap()), &app).unwrap();
+        assert_eq!(std::fs::read(app.join("Contents/a")).unwrap(), b"novo");
+        assert_eq!(std::fs::read_dir(d.join("Aplicativos")).unwrap().count(), 1, "sobrou cópia");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
