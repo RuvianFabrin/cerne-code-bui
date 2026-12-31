@@ -1,0 +1,80 @@
+[package]
+name = "cerne-code-bui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+description = "Protótipo do Cerne Code com interface BUI (Blender UI) e sessões em SQLite"
+
+[dependencies]
+anyhow = "1"
+arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
+base64 = "0.22"
+# versão fixa: a `blenderui-sys` dela está em vendor/, com o arrastar de arquivos
+blenderui = "=0.6.0"
+# descompacta a voz baixada (.tar.bz2)
+bzip2 = "0.6"
+calamine = "0.36"
+# .doc antigo (contêiner OLE)
+cfb = "0.17.0"
+chardetng = "1"
+# o microfone e a saída de som, no modo de voz
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+cpal = "0.18"
+dashmap = "6"
+dirs = "5"
+encoding_rs = "0.8"
+futures-util = "0.3"
+grep = "0.3"
+ignore = "0.4"
+image = "0.25"
+# Secret Service além do cofre do kernel: só com este as chaves sobrevivem a um reinício
+keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust", "windows-native", "apple-native"] }
+lopdf = "0.42"
+# abre as imagens da conversa no programa do sistema
+open = "5"
+pdf-extract = "0.12"
+pulldown-cmark = { version = "0.13.6", default-features = false }
+quick-xml = "0.43.0"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "stream", "rustls-tls"] }
+# a janela de escolher arquivo do sistema (o BUI não tem): portal do desktop no Linux, nativa nos outros
+rfd = "0.18"
+# roda os programas criados pelo agente, sem Python nem Node instalados
+rquickjs = "0.15"
+# os servidores MCP: o SDK oficial, falando com um processo local ou por HTTP
+rmcp = { version = "2.2", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+# lê as páginas da web e os buscadores sem API
+scraper = "0.20"
+# a rede do `rmcp` pede que se escolha a criptografia: a mesma do `reqwest`
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+# a fila devolve o arquivo do usuário com os campos na mesma ordem
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+# a voz (Piper) e o detector de fala. A série 2 tirou a pronúncia (espeak) de dentro: não atualizar sem testar a voz
+sherpa-onnx = "=1.13.8"
+similar = "2"
+# o cancelador de eco do WebRTC em Rust: sem ele o app escuta a própria voz
+sonora = "0.3"
+tar = { version = "0.4", default-features = false }
+tiktoken = { version = "4", default-features = false, features = ["vocab-cl100k_base", "vocab-o200k_base", "vocab-llama3", "vocab-deepseek", "vocab-qwen"] }
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+# transcreve a fala (whisper.cpp)
+whisper-rs = "0.16"
+zip = { version = "8", default-features = false, features = ["deflate"] }
+
+# devolve ao sistema a memória que a tela soltou
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
+[patch.crates-io]
+blenderui-sys = { path = "vendor/blenderui-sys" }
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

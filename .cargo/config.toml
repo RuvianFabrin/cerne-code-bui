@@ -1,0 +1,10 @@
+[env]
+# o Whisper compilado para qualquer processador com AVX2, e não só para o de quem compila
+GGML_NATIVE = "OFF"
+# o Whisper e a biblioteca de voz (já compilada, com um GCC antigo) trazem cada um o seu `std::regex`; o ligador juntava
+# pedaços dos dois e a voz derrubava o app. Com outros nomes, cada um fica com o seu
+CXXFLAGS_x86_64_unknown_linux_gnu = "-Dregex_traits=regex_traits_do_app -D_Scanner=_Scanner_do_app -D_Compiler=_Compiler_do_app"
+
+# as bibliotecas prontas do sherpa-onnx para Windows usam o runtime C estático: todo o programa tem de usar o mesmo
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,316 @@
+--- a/csrc/gpu/intern/gpu_raster.c
++++ b/csrc/gpu/intern/gpu_raster.c
+@@ -4027,6 +4027,12 @@
+     free(copy);
+     return 0;
+   }
++#  if TEXT_FT
++  /* CERNE: a variable font draws at the weight it is registered for, as the embedded Inter does */
++  if (f->ax_wght >= 0) {
++    f->wght = (flags & BUI_FONT_BOLD) ? 700.0f : 400.0f;
++  }
++#  endif
+   snprintf(f->key, sizeof(f->key), "mem:%s", family ? family : "");
+   FaceReg *r = &g_regs[g_reg_count++];
+   strncpy(r->family, family ? family : "", sizeof(r->family) - 1);
+--- a/csrc/kit/intern/kit_textarea.c
++++ b/csrc/kit/intern/kit_textarea.c
+@@ -51,11 +51,20 @@
+   return bk_iround(0.8f * bk_unit());
+ }
+ 
++/* CERNE: the text size of the text areas that have none of their own (CSS px over 13.33). The Rust
++ * side gives a font_scale to one-line fields only. */
++static float cerne_ta_scale = 1.0f;
++
++void BK_textarea_set_scale(float scale)
++{
++  cerne_ta_scale = scale > 0.0f ? scale : 1.0f;
++}
++
+ /* Browser look (Chrome's <textarea>): 1px border + 2px padding, 15px lines of
+  * 13.33px text. Blender look: the text-field margins and 0.8 unit lines. */
+ static int ta_line_h(const BKNode *n)
+ {
+-  return BK_HTML(n) ? bk_iround(bk_hpx(15.0f)) : line_h();
++  return BK_HTML(n) ? bk_iround(bk_hpx(cerne_ta_scale == 1.0f ? 15.0f : 20.0f * cerne_ta_scale)) : line_h();
+ }
+ static int ta_pad_x(const BKNode *n)
+ {
+@@ -78,7 +87,7 @@
+ {
+   const float saved = bk_text_scale;
+   if (BK_HTML(n)) {
+-    bk_text_scale = (n->font_scale > 0.0f ? n->font_scale : 1.0f) * BK_HTML_SCALE();
++    bk_text_scale = (n->font_scale > 0.0f ? n->font_scale : cerne_ta_scale) * BK_HTML_SCALE();
+     bk_html_text_scale = bk_text_scale;
+   }
+   return saved;
+@@ -765,6 +774,7 @@
+ 
+ bool bk_textarea_html_measure(BKNode *n, int *rw, int *rh)
+ {
++  ta_font_begin(n); /* CERNE: the caller restores the scale */
+   /* Chrome: cols=20 -> 182px; rows (default 2) x 15px + 2px padding + 1px border */
+   TAData *t = TAR(n);
+   int rows = t->rows_set ? BK_MAX(1, n->rows) : 2;
+@@ -782,6 +792,7 @@
+ 
+ void bk_textarea_html_draw(BKNode *n)
+ {
++  ta_font_begin(n); /* CERNE: the caller restores the scale */
+   TAData *t = TA(n);
+   BKContext *ctx = bk_ctx(n);
+   const bool focused = ctx && ctx->focus == n;
+--- a/csrc/kit/intern/kit_window_linux.c
++++ b/csrc/kit/intern/kit_window_linux.c
+@@ -38,6 +38,15 @@
+   return display && display[0] && !BUI_gpu_default();
+ }
+ 
++/* CERNE: files dragged from other programs. `kind`: 0 left, 1 over the window, 2 dropped (then `uris`
++ * is a text/uri-list). Wayland only. */
++void (*bk_file_drop_cb)(int kind, const char *uris) = NULL;
++
++void BK_window_set_file_drop(void (*cb)(int kind, const char *uris))
++{
++  bk_file_drop_cb = cb;
++}
++
+ /* Decided by the first call that needs a window host. BK_window_supported does not decide: the
+  * GPU renderer can still be asked for after it (the Rust App sets it right after), and that
+  * changes the answer. */
+--- a/csrc/kit/intern/kit_window_wayland.c
++++ b/csrc/kit/intern/kit_window_wayland.c
+@@ -22,6 +22,8 @@
+ 
+ #ifdef BUI_WINDOW_WAYLAND
+ 
++extern void (*bk_file_drop_cb)(int kind, const char *uris); /* kit_window_linux.c */
++
+ /* Blender's dynload first: it turns every libwayland call into a call through a pointer. */
+ #  include "wayland_dynload_API.h"
+ #  include "wayland_dynload_client.h"
+@@ -186,7 +188,10 @@
+   struct wl_data_device_manager *data_manager;
+   struct wl_data_device *data_device;
+   struct wl_data_offer *offer; /* the clipboard, with a text mime type */
+-  struct wl_data_offer *pending_offer;
++  struct wl_data_offer *pending_offer; /* announced, not yet known to be the clipboard or a drag */
++  const char *pending_mime;
++  bool pending_uris;
++  struct wl_data_offer *drag; /* CERNE: files being dragged over a window */
+   const char *offer_mime;
+   struct wl_data_source *source;
+   Output outputs[MAX_OUTPUTS];
+@@ -436,7 +441,9 @@
+ {
+   const char *env = getenv("BUI_UI_SCALE");
+   win->bscale = BK_MAX(1, bscale);
+-  win->ui_scale = env ? (float)atof(env) : (float)win->bscale;
++  /* CERNE: the app's zoom, on top of the output's scale */
++  const char *zoom = getenv("CERNE_ZOOM");
++  win->ui_scale = env ? (float)atof(env) : (float)win->bscale * (zoom ? (float)atof(zoom) : 1.0f);
+   BK_set_scale(win->ui_scale);
+   win->w = win->lw * win->bscale;
+   win->h = win->lh * win->bscale;
+@@ -919,15 +926,21 @@
+ 
+ static void offer_mime(void *d, struct wl_data_offer *offer, const char *mime)
+ {
+-  if (offer == g.pending_offer && !g.offer_mime) {
++  if (offer != g.pending_offer) {
++    return;
++  }
++  if (!strcmp(mime, "text/uri-list")) {
++    g.pending_uris = true;
++  }
++  if (!g.pending_mime) {
+     if (!strcmp(mime, "text/plain;charset=utf-8")) {
+-      g.offer_mime = "text/plain;charset=utf-8";
++      g.pending_mime = "text/plain;charset=utf-8";
+     }
+     else if (!strcmp(mime, "UTF8_STRING")) {
+-      g.offer_mime = "UTF8_STRING";
++      g.pending_mime = "UTF8_STRING";
+     }
+     else if (!strcmp(mime, "text/plain")) {
+-      g.offer_mime = "text/plain";
++      g.pending_mime = "text/plain";
+     }
+   }
+ }
+@@ -936,11 +949,12 @@
+ 
+ static void device_data_offer(void *d, struct wl_data_device *dev, struct wl_data_offer *offer)
+ {
+-  if (g.pending_offer && g.pending_offer != g.offer) {
++  if (g.pending_offer) {
+     wl_data_offer_destroy(g.pending_offer);
+   }
+   g.pending_offer = offer;
+-  g.offer_mime = NULL;
++  g.pending_mime = NULL;
++  g.pending_uris = false;
+   wl_data_offer_add_listener(offer, &offer_listener, NULL);
+ }
+ 
+@@ -949,15 +963,76 @@
+   if (g.offer && g.offer != offer) {
+     wl_data_offer_destroy(g.offer);
+   }
++  if (g.offer != offer) {
++    g.offer_mime = NULL;
++  }
+   g.offer = offer;
++  if (offer && offer == g.pending_offer) {
++    g.offer_mime = g.pending_mime;
++    g.pending_offer = NULL;
++  }
++}
++
++/* CERNE: libwayland aborts the program on an event without a listener, so the drag ones are needed
++ * even by an app that takes no files. */
++
++static char *offer_read(struct wl_data_offer *offer, const char *mime, double ms);
++
++static void drag_end(void)
++{
++  if (g.drag) {
++    wl_data_offer_destroy(g.drag);
++    g.drag = NULL;
++  }
++}
++
++static void device_enter(void *d, struct wl_data_device *dev, uint32_t serial,
++                         struct wl_surface *s, wl_fixed_t x, wl_fixed_t y,
++                         struct wl_data_offer *offer)
++{
++  drag_end();
+   if (!offer) {
++    return;
++  }
++  const bool take = offer == g.pending_offer && g.pending_uris && bk_file_drop_cb;
++  if (offer == g.pending_offer) {
+     g.pending_offer = NULL;
+-    g.offer_mime = NULL;
++  }
++  wl_data_offer_accept(offer, serial, take ? "text/uri-list" : NULL);
++  if (!take) {
++    wl_data_offer_destroy(offer);
++    return;
++  }
++  g.drag = offer;
++  bk_file_drop_cb(1, NULL);
++}
++
++static void device_leave(void *d, struct wl_data_device *dev)
++{
++  if (g.drag) {
++    drag_end();
++    bk_file_drop_cb(0, NULL);
++  }
++}
++
++static void device_motion(void *d, struct wl_data_device *dev, uint32_t time, wl_fixed_t x,
++                          wl_fixed_t y)
++{
++}
++
++static void device_drop(void *d, struct wl_data_device *dev)
++{
++  if (g.drag) {
++    char *uris = offer_read(g.drag, "text/uri-list", 1000.0);
++    drag_end();
++    bk_file_drop_cb(2, uris ? uris : "");
++    free(uris);
+   }
+ }
+ 
+ static struct wl_data_device_listener device_listener = {
+-    .data_offer = device_data_offer, .selection = device_selection};
++    .data_offer = device_data_offer, .enter = device_enter, .leave = device_leave,
++    .motion = device_motion, .drop = device_drop, .selection = device_selection};
+ 
+ static void source_send(void *d, struct wl_data_source *src, const char *mime, int32_t fd)
+ {
+@@ -987,24 +1062,18 @@
+ static struct wl_data_source_listener source_listener = {.send = source_send,
+                                                                .cancelled = source_cancelled};
+ 
+-static char *host_clipboard_get(void *data)
++static char *offer_read(struct wl_data_offer *offer, const char *mime, double ms)
+ {
+-  if (g.source && g_clip_text) {
+-    return strdup(g_clip_text); /* ours */
+-  }
+-  if (!g.offer || !g.offer_mime) {
+-    return NULL;
+-  }
+   int fds[2];
+   if (pipe2(fds, O_CLOEXEC) < 0) {
+     return NULL;
+   }
+-  wl_data_offer_receive(g.offer, g.offer_mime, fds[1]);
++  wl_data_offer_receive(offer, mime, fds[1]);
+   close(fds[1]);
+   wl_display_flush(g.display);
+   char *out = NULL;
+   size_t len = 0;
+-  const double until = now_ms() + 300.0;
++  const double until = now_ms() + ms;
+   for (;;) {
+     const double left = until - now_ms();
+     struct pollfd pfd = {fds[0], POLLIN, 0};
+@@ -1027,6 +1096,17 @@
+   return out;
+ }
+ 
++static char *host_clipboard_get(void *data)
++{
++  if (g.source && g_clip_text) {
++    return strdup(g_clip_text); /* ours */
++  }
++  if (!g.offer || !g.offer_mime) {
++    return NULL;
++  }
++  return offer_read(g.offer, g.offer_mime, 300.0);
++}
++
+ static void host_clipboard_set(void *data, const char *text)
+ {
+   if (!g.data_manager || !g.data_device) {
+@@ -1084,7 +1164,13 @@
+                             uint32_t version)
+ {
+   if (!strcmp(iface, wl_compositor_interface.name)) {
++    /* Cerne: built with headers older than libwayland 1.22, the surface listener has no room for the
++     * events of version 6; the compositor would call past its end. `surface_enter` gives the scale then. */
++#  ifdef WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION
+     g.compositor_version = BK_MIN(version, 6u);
++#  else
++    g.compositor_version = BK_MIN(version, 5u);
++#  endif
+     g.compositor = wl_registry_bind(reg, name, &wl_compositor_interface, g.compositor_version);
+   }
+   else if (!strcmp(iface, wl_shm_interface.name)) {
+--- a/csrc/kit/intern/kit_window_x11.c
++++ b/csrc/kit/intern/kit_window_x11.c
+@@ -1080,6 +1080,17 @@
+ void BK_window_show(BKWindow *win)
+ {
+   if (win->xid) {
++    /* Cerne: WM_CLASS ties the window to its desktop file, as app_id does on Wayland */
++    const char *id = getenv("BUI_APP_ID");
++    if (id && strlen(id) < 100) {
++      char cls[202];
++      const int n = (int)strlen(id) + 1;
++      memcpy(cls, id, (size_t)n);
++      memcpy(cls + n, id, (size_t)n);
++      XChangeProperty(g_dpy, win->xid, XInternAtom(g_dpy, "WM_CLASS", False),
++                      XInternAtom(g_dpy, "STRING", False), 8, PropModeReplace,
++                      (const unsigned char *)cls, 2 * n);
++    }
+     XMapWindow(g_dpy, win->xid);
+     XFlush(g_dpy);
+     win->render_pending = 1;

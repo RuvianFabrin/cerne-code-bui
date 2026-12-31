@@ -1,0 +1,20 @@
+# Rode no HOST (não no distrobox): precisa de gcc, do clang e dos headers do X11 e do ALSA (Arch: base-devel clang libx11 alsa-lib).
+[tools]
+rust = "stable"
+cmake = "3.31"
+
+[tasks.dev]
+description = "Abre o protótipo"
+run = "cargo run --release"
+
+[tasks.importar]
+description = "Copia as sessões do Cerne Code para o SQLite do protótipo (só lê os originais)"
+run = "cargo run --release -- importar"
+
+[tasks.empacotar]
+description = "Monta o AppImage e os pacotes para Linux em target/pacotes (precisa do podman)"
+run = "sh empacotar/linux/montar.sh"
+
+[tasks.test]
+description = "Testes"
+run = "cargo test --release"

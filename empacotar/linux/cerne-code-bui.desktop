@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Cerne Code BUI
+GenericName=Coding agent
+GenericName[pt_BR]=Agente de código
+Comment=Local coding agent for local and web models
+Comment[pt_BR]=Agente de código local, com modelos locais e da web
+Exec=cerne-code-bui
+Icon=cerne-code-bui
+Terminal=false
+Categories=Development;
+Keywords=AI;LLM;agent;code;IA;agente;código;
+StartupNotify=false
+StartupWMClass=cerne-code-bui
