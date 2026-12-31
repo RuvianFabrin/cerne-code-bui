@@ -8,9 +8,12 @@ const LISTA: &str = r#""result":{"tools":[{"name":"so.mar","description":"Soma d
 
 /// Um servidor de mentira em shell. Anota em `$DIARIO` cada vez que nasce, e abre um filho, como o `npx`.
 pub fn de_shell(pasta: &Path) -> Servidor {
+    // no Windows, o `sh` do Git solta o filho da árvore, e o `taskkill` não o alcança; quem confere os filhos lá é o teste do
+    // `run_command`, com programas do próprio Windows
+    let filho = if cfg!(windows) { "" } else { "sleep 1000 &" };
     let roteiro = format!(r#"
 echo "$$ $SEGREDO" >> "$DIARIO"
-sleep 1000 &
+{filho}
 while read -r l; do
   id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$l" in
@@ -154,7 +157,7 @@ async fn testa_o_que_esta_na_tela_e_explica_a_falha() {
     assert!(e.contains("falta a chave"), "{e}");
     // fechar o app logo depois não deixa nada para trás
     let n = nascidos(&dir);
-    assert!(vivos(&n[0]));
+    assert!(cfg!(windows) || vivos(&n[0])); // sem o filho, lá ele já saiu sozinho
     c.encerrar_todos();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!vivos(&n[0]));
