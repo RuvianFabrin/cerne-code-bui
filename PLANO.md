@@ -50,9 +50,10 @@ Os prompts são copiados **sem alteração** do Cerne Code: demoraram para ser r
 - [x] Pastas e subpastas na lista de sessões (`folders.rs`): criar, renomear, excluir, mover pelo menu e arrastar
 - [x] Renomear e excluir uma sessão, com confirmação
 - [ ] Distribuição, com o ícone do Cerne Code (`cerne/src-tauri/icons`): em cada plataforma, um portátil e um instalado
-  - [x] Linux: AppImage, `.deb` e pacote do Arch, com ícone e atalho no menu (`mise run empacotar`)
-  - [ ] Workflow no GitHub que roda o mesmo `empacotar/linux/montar.sh` (podman, Ubuntu 22.04) e publica os três arquivos (no Ubuntu do GitHub não há `makepkg`: o pacote do Arch precisa de um contêiner do Arch)
-  - [ ] Windows: `.exe` portátil e instalador (antes, compilar e testar o app lá)
+  - [x] Linux: AppImage, `.deb`, `.rpm` e pacote do Arch, com ícone e atalho no menu (`mise run empacotar`)
+  - [x] Workflow no GitHub (`.github/workflows/pacotes.yml`): testa e monta tudo a cada envio, e publica a versão numa etiqueta
+  - [x] Windows (`.exe` portátil e instalador) e macOS (`.dmg` para Apple e Intel), montados e testados pelo GitHub
+  - [ ] Usar o app de verdade no Windows e no macOS: janela, voz, cofre de chaves e atualização
   - [ ] Código-fonte no GitHub, da mesma versão e com a pasta `vendor/`; link no app e na página de download (GPL)
 - [x] Menu `/`: agentes, skills, personas e programas, em `.md` no SQLite; os programas são JavaScript num motor embutido (QuickJS), no lugar do Python
 - [x] Entrada e saída de voz: conversa, falar e executar, e ler o texto selecionado (Whisper e Piper no processador, baixados pelo app)

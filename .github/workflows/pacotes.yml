@@ -8,7 +8,7 @@ name: Pacotes
 #   3. git tag v0.2.0 && git push origin v0.2.0
 on:
   push:
-    branches: [main, pacotes]
+    branches: [main]
     tags: ["v*.*.*"]
     paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
