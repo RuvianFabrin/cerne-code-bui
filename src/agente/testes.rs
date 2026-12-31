@@ -84,14 +84,15 @@ pub fn preparar(pasta: &Path, url: &str) -> (Arc<Ambiente>, Banco, String) {
 }
 
 /// Depois do turno, o resumo do ctx deslizante ainda abre o banco por um instante e recria arquivos na pasta.
-fn apagar(dir: &Path) {
+pub fn apagar(dir: &Path) {
     for _ in 0..50 {
         if std::fs::remove_dir_all(dir).is_ok() {
             return;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    panic!("não consegui apagar {}", dir.display());
+    // o Windows não apaga um arquivo aberto, e o banco do teste ainda está: fica na pasta temporária
+    assert!(cfg!(windows), "não consegui apagar {}", dir.display());
 }
 
 fn pasta(nome: &str) -> PathBuf {

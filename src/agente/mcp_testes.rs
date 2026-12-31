@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read, Write};
 
-use super::super::testes::{chamada, preparar, servidor};
+use super::super::testes::{apagar, chamada, preparar, servidor};
 use super::*;
 
 const INICIO: &str = r#""result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"t","version":"1"}}"#;
@@ -35,7 +35,16 @@ fn nascidos(pasta: &Path) -> Vec<String> {
     std::fs::read_to_string(pasta.join("diario")).unwrap_or_default().lines().map(Into::into).collect()
 }
 
+/// O servidor ainda roda? O número é o do `sh` que vem com o Git, e quem o conhece é o `ps` de lá.
+#[cfg(windows)]
+fn vivos(linha: &str) -> bool {
+    let pid = linha.split(' ').next().unwrap();
+    let s = std::process::Command::new("ps").output().unwrap();
+    String::from_utf8_lossy(&s.stdout).lines().any(|l| l.split_whitespace().take(2).any(|p| p == pid) && l.trim_end().ends_with("sh"))
+}
+
 /// O processo e os filhos dele, que têm o mesmo grupo.
+#[cfg(not(windows))]
 fn vivos(linha: &str) -> bool {
     let pid = linha.split(' ').next().unwrap();
     let s = std::process::Command::new("ps").args(["-eo", "pgid=,stat="]).output().unwrap();
@@ -111,6 +120,23 @@ async fn o_agente_usa_o_servidor_e_ele_sai_da_memoria() {
     amb.mcp.encerrar_todos();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!vivos(&n[1]));
+    apagar(&dir);
+}
+
+/// Os argumentos chegam ao programa como foram escritos, também quando ele é um `.cmd`.
+#[cfg(windows)]
+#[tokio::test]
+async fn no_windows_acha_o_programa_e_nao_estraga_os_argumentos() {
+    let dir = std::env::temp_dir().join(format!("cerne-bui-mcp-args {}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("eco"), "#!/bin/sh").unwrap();
+    std::fs::write(dir.join("eco.cmd"), "@echo off\r\necho [%1][%2]\r\n").unwrap();
+    assert_eq!(executavel("eco", dir.as_os_str()), Some(dir.join("eco.cmd")));
+    assert_eq!(executavel("eco.cmd", dir.as_os_str()), Some(dir.join("eco.cmd")));
+    assert_eq!(executavel("nada", dir.as_os_str()), None);
+    let s = comando(&dir.join("eco").display().to_string()).await.unwrap().args(["C:\\Meus Arquivos\\a", "$x; 'y' & z"]).output().await.unwrap();
+    assert_eq!(String::from_utf8_lossy(&s.stdout).trim(), r#"["C:\Meus Arquivos\a"]["$x; 'y' & z"]"#);
+    assert!(comando("comando-que-nao-existe").await.unwrap_err().to_string().contains("não achei"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -132,7 +158,7 @@ async fn testa_o_que_esta_na_tela_e_explica_a_falha() {
     c.encerrar_todos();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!vivos(&n[0]));
-    std::fs::remove_dir_all(&dir).unwrap();
+    apagar(&dir);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -181,7 +207,7 @@ fn traz_os_do_cerne_e_o_playwright_sem_por_segredo_no_banco() {
     let nosso = Path::new("/nosso");
     // sem nada configurado, vem o que o Cerne Code põe
     let t = do_cerne(&dir, nosso);
-    assert!(t.len() == 1 && t[0].0.nome == PLAYWRIGHT && t[0].0.env[PERFIL] == "/nosso/browser-profiles/chrome");
+    assert!(t.len() == 1 && t[0].0.nome == PLAYWRIGHT && Path::new(&t[0].0.env[PERFIL]) == nosso.join("browser-profiles/chrome"));
     let perfil = dir.join("browser-profiles/chrome").display().to_string();
     std::fs::write(dir.join("mcp_servers.json"), json!({"mcpServers": {
         "slack": {"command": "npx", "args": ["x"], "env": {"SLACK_BOT_TOKEN": "xoxb", "SLACK_TEAM_ID": "T1"}, "enabled": false},
@@ -192,10 +218,10 @@ fn traz_os_do_cerne_e_o_playwright_sem_por_segredo_no_banco() {
     let t = do_cerne(&dir, nosso);
     assert_eq!(t.iter().map(|t| t.0.nome.as_str()).collect::<Vec<_>>(), ["linear", "playwright", "slack"]);
     assert!(t[0].0.remoto() && t[0].1[TOKEN] == "lin" && t[0].0.segredos == [TOKEN]);
-    assert!(t[1].0.env[PERFIL] == "/nosso/browser-profiles/chrome" && t[1].0.playwright() == Playwright { edge: true, extensao: true, perfil: String::new() });
+    assert!(Path::new(&t[1].0.env[PERFIL]) == nosso.join("browser-profiles/chrome") && t[1].0.playwright() == Playwright { edge: true, extensao: true, perfil: String::new() });
     assert!(t[2].0.desligado && t[2].1["SLACK_BOT_TOKEN"] == "xoxb");
     assert!(!serde_json::to_string(&t.iter().map(|t| &t.0).collect::<Vec<_>>()).unwrap().contains("xoxb"));
-    std::fs::remove_dir_all(&dir).unwrap();
+    apagar(&dir);
 
     let p = Playwright { edge: true, extensao: true, perfil: "Profile 1".into() };
     assert_eq!(p.servidor(nosso).unwrap().playwright(), p);

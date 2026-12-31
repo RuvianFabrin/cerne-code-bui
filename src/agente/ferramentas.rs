@@ -1077,8 +1077,10 @@ mod testes {
         assert!(rodar("grep", json!({"pattern": "aç"}), &pastas, yolo).await.unwrap().contains("ola.txt:2"));
         assert!(rodar("glob", json!({"pattern": "**/*.txt"}), &pastas, yolo).await.unwrap().contains("ola.txt"));
         assert!(rodar("read_file", json!({"path": "x/ola.txt", "offset": 1}), &pastas, yolo).await.unwrap().ends_with("ação"));
-        let r = rodar("run_command", json!({"command": "pwd; echo é; exit 3"}), &pastas, yolo).await.unwrap();
-        assert!(r.starts_with("exit_code: 3") && r.contains("é"), "{r}");
+        let r = rodar("run_command", json!({"command": "echo é; exit 3"}), &pastas, yolo).await.unwrap();
+        assert!(r.starts_with("exit_code: 3") && r.contains("é"), "{r:?}");
+        let r = rodar("run_command", json!({"command": "pwd"}), &pastas, yolo).await.unwrap();
+        assert!(r.contains(&format!("cerne-bui-ferr-{}", std::process::id())), "{r:?}");
 
         // somente leitura vale até no YOLO, inclusive por um caminho com `..`
         for alvo in [raiz.join("b/n.txt"), raiz.join("a/../b/n.txt")] {
@@ -1091,6 +1093,38 @@ mod testes {
         std::fs::remove_dir_all(&raiz).unwrap();
     }
 
+    /// O comando abre um filho que escreve sem parar: parado o turno, ele também tem de parar.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn parar_no_meio_mata_os_filhos_no_windows() {
+        let raiz = std::env::temp_dir().join(format!("cerne-bui-parar-filhos-{}", std::process::id()));
+        std::fs::create_dir_all(&raiz).unwrap();
+        let pastas = [FolderEntry { path: raiz.display().to_string(), mode: FolderMode::ReadWrite }];
+        let tamanho = || std::fs::metadata(raiz.join("batidas")).map_or(0, |m| m.len());
+        let args = json!({"command": "cmd /c 'for /l %i in (1,0,2) do @(echo x>>batidas & ping -n 2 127.0.0.1 >nul)'"});
+        let comando = rodar("run_command", args, &pastas, ExecutionMode::Yolo);
+        let esperar = async {
+            for _ in 0..200 {
+                if tamanho() > 3 {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        };
+        tokio::select! {
+            r = comando => panic!("terminou sozinho: {r:?}"),
+            _ = esperar => {}
+        }
+        let parou_em = tamanho();
+        assert!(parou_em > 3, "o filho não começou");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let depois = tamanho();
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        assert_eq!(tamanho(), depois, "o filho continua vivo");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[cfg(not(windows))]
     #[tokio::test]
     async fn parar_no_meio_mata_o_comando_e_os_filhos() {
         let marca = format!("{}.{}", 300, std::process::id());

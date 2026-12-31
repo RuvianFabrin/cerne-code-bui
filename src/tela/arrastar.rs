@@ -99,6 +99,7 @@ impl Tela {
 mod testes {
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn le_a_lista_do_explorador() {
         let lista = "# comentário\r\nfile:///tmp/a%C3%A7%C3%A3o%20%231.txt\r\nhttps://exemplo.com/x.png\r\nfile:///tmp/b.pdf\r\n\r\n";

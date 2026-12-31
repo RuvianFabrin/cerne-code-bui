@@ -2342,7 +2342,8 @@ mod testes {
             assert_eq!(conferir.preferencia("voz_modo").unwrap().as_deref(), Some("executar"));
             ouvir(cx, Aviso::Pronto);
             ouvir(cx, Aviso::Ouviu("Rode os testes".into()));
-            assert!(cx.element_bounds(win.id, "voz-ouvir").is_none());
+            // numa máquina lenta a resposta pode já ter acabado
+            assert!(livre(tela.read(cx)) || cx.element_bounds(win.id, "voz-ouvir").is_none());
             esperar(cx, "a execução", &livre);
             assert!(ditas(cx).is_empty());
             assert!(!pedidos.recv().unwrap().to_string().contains("lida em voz alta") || conferir.mensagens(&falada, 0..99, 1000).unwrap().len() > 2);

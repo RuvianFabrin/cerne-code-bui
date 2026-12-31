@@ -425,18 +425,36 @@ fn spec(servidor: &str, t: &Tool) -> ToolSpec {
     ferramentas::spec(&nome, t.description.as_deref().unwrap_or_default(), esquema)
 }
 
+#[cfg(not(windows))]
 fn no_caminho(caminho: &std::ffi::OsStr, comando: &str) -> bool {
     std::env::split_paths(caminho).any(|p| p.join(comando).is_file())
 }
 
+fn nao_achei(programa: &str) -> anyhow::Error {
+    let dica = match programa {
+        "npx" | "npm" | "node" => " Instale o Node.js 18 ou mais novo.",
+        "uvx" | "uv" => " Instale o uv.",
+        _ => "",
+    };
+    anyhow!("não achei o comando '{programa}' neste computador.{dica}")
+}
+
+/// Aberto direto, e não por um shell, que leria de novo as aspas, os espaços e os `$` dos argumentos.
+/// O `npx` e parecidos são `.cmd`: com o nome inteiro, o Rust os abre e protege os argumentos.
 #[cfg(windows)]
 async fn comando(programa: &str) -> Result<tokio::process::Command> {
-    // `npx` e parecidos são `.cmd`, que só um shell abre
-    let shell = shell::detect_shell();
-    let mut c = tokio::process::Command::new(&shell.executable);
-    c.args(&shell.args_prefix).arg(programa);
+    let caminho = std::env::var_os("PATH").unwrap_or_default();
+    let mut c = tokio::process::Command::new(executavel(programa, &caminho).ok_or_else(|| nao_achei(programa))?);
     shell::apply_creation_flags(&mut c);
     Ok(c)
+}
+
+/// O arquivo de `programa`, com a terminação que faltar. Ao lado de um `npx.cmd` há um `npx` que o Windows não abre.
+#[cfg(windows)]
+fn executavel(programa: &str, caminho: &std::ffi::OsStr) -> Option<PathBuf> {
+    let finais: &[&str] = if Path::new(programa).extension().is_some_and(|e| ["exe", "com", "cmd", "bat"].iter().any(|f| e.eq_ignore_ascii_case(f))) { &[""] } else { &[".exe", ".com", ".cmd", ".bat"] };
+    let pastas: Vec<PathBuf> = if programa.contains(['/', '\\']) { vec![PathBuf::new()] } else { std::env::split_paths(caminho).collect() };
+    pastas.iter().flat_map(|p| finais.iter().map(move |f| p.join(format!("{programa}{f}")))).find(|p| p.is_file())
 }
 
 /// Aberto pelo menu do sistema, o app não tem o `PATH` do terminal, onde ficam o mise, o nvm e parecidos.
@@ -448,14 +466,7 @@ async fn comando(programa: &str) -> Result<tokio::process::Command> {
         return Ok(c);
     }
     let dele = caminho_do_terminal().await.filter(|p| no_caminho(p, programa));
-    let Some(dele) = dele else {
-        let dica = match programa {
-            "npx" | "npm" | "node" => " Instale o Node.js 18 ou mais novo.",
-            "uvx" | "uv" => " Instale o uv.",
-            _ => "",
-        };
-        bail!("não achei o comando '{programa}' neste computador.{dica}");
-    };
+    let Some(dele) = dele else { return Err(nao_achei(programa)) };
     // o `npx` procura o `node` no mesmo lugar
     c = tokio::process::Command::new(std::env::split_paths(&dele).map(|p| p.join(programa)).find(|p| p.is_file()).unwrap_or_else(|| programa.into()));
     c.env("PATH", dele);

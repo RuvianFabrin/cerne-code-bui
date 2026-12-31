@@ -240,6 +240,7 @@ mod testes {
         }
         semear(&banco, &pasta).unwrap();
         assert!(banco.pecas().unwrap().is_empty());
+        drop(banco); // o Windows não apaga arquivo aberto
         std::fs::remove_dir_all(&pasta).unwrap();
     }
 }
