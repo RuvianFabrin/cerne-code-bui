@@ -126,7 +126,7 @@ fn main() -> Result<()> {
     Application::new().run(move |cx| {
         let opcoes = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.0), px(0.0)), size: size(px(1100.0 / zoom), px(720.0 / zoom)) })),
-            titlebar: Some(TitlebarOptions { title: Some("Cerne Code BUI".into()) }),
+            titlebar: Some(TitlebarOptions { title: Some(concat!("Cerne Code BUI ", env!("CARGO_PKG_VERSION")).into()) }),
             ..Default::default()
         };
         cx.open_window(opcoes, move |_, cx| {
