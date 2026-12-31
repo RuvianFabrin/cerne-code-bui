@@ -2370,10 +2370,9 @@ mod testes {
             assert_eq!(conferir.preferencia("voz_modo").unwrap().as_deref(), Some("executar"));
             ouvir(cx, Aviso::Pronto);
             ouvir(cx, Aviso::Ouviu("Rode os testes".into()));
-            // o turno pode começar logo depois de um desenho, ou já ter acabado: só vale a tela desenhada com ele em andamento
-            let ocupado = !livre(tela.read(cx));
-            cx.draw(win.id);
-            assert!(!ocupado || livre(tela.read(cx)) || cx.element_bounds(win.id, "voz-ouvir").is_none());
+            // consultar a tela recebe o que está na fila, até o fim do turno: o botão se confere antes, e o turno depois
+            let botao = cx.element_bounds(win.id, "voz-ouvir").is_some();
+            assert!(!botao || livre(tela.read(cx)));
             esperar(cx, "a execução", &livre);
             assert!(ditas(cx).is_empty());
             assert!(!pedidos.recv().unwrap().to_string().contains("lida em voz alta") || conferir.mensagens(&falada, 0..99, 1000).unwrap().len() > 2);
