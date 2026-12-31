@@ -165,7 +165,7 @@ impl Tela {
         let gerais = GERAIS.iter().any(|a| a.0 == self.painel);
         for &(aba, id, nome) in if so_dela { &[] } else if gerais { &GERAIS[..] } else { &DA_SESSAO[..] } {
             let estilo = if aba == self.painel { "background-color: var(--ativo); border-color: transparent" } else { "background-color: transparent; border-color: transparent; color: var(--suave)" };
-            abas = abas.child(botao().id(id).style(estilo).child(nome).on_click(cx.listener(move |t, _, _, cx| t.mostrar_aba(aba, cx))));
+            abas = abas.child(botao().id(id).style(estilo).style("padding: 8px 11px").child(nome).on_click(cx.listener(move |t, _, _, cx| t.mostrar_aba(aba, cx))));
         }
         let fechar = botao().id("fechar-ajustes").attr("aria-label", "Fechar").style("background-color: transparent; border-color: transparent; font-size: 18px; padding: 4px 10px").child("×")
             .on_click(cx.listener(|t, _, _, cx| t.fechar_painel(cx)));
