@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use sherpa_onnx::{GenerationConfig, LinearResampler, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig, OfflineTtsVitsModelConfig};
 
-use super::baixar::FABER;
+use super::idioma::Idioma;
 use super::som::{self, Fila};
 use super::{Aviso, Avisar};
 
@@ -28,24 +28,30 @@ pub struct Boca {
     /// Muda a cada `calar`: o que foi pedido antes não vale mais.
     vez: Arc<AtomicU64>,
     falando: Arc<AtomicBool>,
+    idioma: Arc<Mutex<Idioma>>,
     /// A thread começa no primeiro pedido.
     pedidos: Mutex<Option<Sender<Pedido>>>,
 }
 
 impl Boca {
     pub fn nova(pasta: PathBuf, avisar: Avisar) -> Self {
-        Self { pasta, avisar, fila: Arc::default(), vez: Arc::default(), falando: Arc::default(), pedidos: Mutex::default() }
+        Self { pasta, avisar, fila: Arc::default(), vez: Arc::default(), falando: Arc::default(), idioma: Arc::default(), pedidos: Mutex::default() }
     }
 
     fn pedir(&self, p: Pedido) {
         let mut pedidos = self.pedidos.lock().unwrap();
         let envio = pedidos.get_or_insert_with(|| {
             let (envio, chegada) = channel();
-            let t = Trabalho { pasta: self.pasta.clone(), avisar: self.avisar.clone(), fila: self.fila.clone(), vez: self.vez.clone(), falando: self.falando.clone() };
+            let t = Trabalho { pasta: self.pasta.clone(), avisar: self.avisar.clone(), fila: self.fila.clone(), vez: self.vez.clone(), falando: self.falando.clone(), idioma: self.idioma.clone() };
             std::thread::spawn(move || t.rodar(&chegada));
             envio
         });
         let _ = envio.send(p);
+    }
+
+    /// A próxima frase já sai na voz dele.
+    pub fn falar_em(&self, idioma: Idioma) {
+        *self.idioma.lock().unwrap() = idioma;
     }
 
     pub fn aquecer(&self) {
@@ -74,6 +80,7 @@ struct Trabalho {
     fila: Arc<Fila>,
     vez: Arc<AtomicU64>,
     falando: Arc<AtomicBool>,
+    idioma: Arc<Mutex<Idioma>>,
 }
 
 impl Trabalho {
@@ -127,8 +134,10 @@ impl Trabalho {
     }
 
     fn atender(&self, p: Pedido, voz: &mut Option<Voz>, caixas: &mut Option<(cpal::Stream, u32)>, quebrou: &Arc<AtomicBool>) -> Result<()> {
-        if voz.is_none() {
-            *voz = Some(Voz::abrir(&self.pasta)?);
+        let idioma = *self.idioma.lock().unwrap();
+        if voz.as_ref().is_none_or(|v| v.1 != idioma) {
+            *voz = None; // não ficam duas na memória
+            *voz = Some(Voz::abrir(&self.pasta, idioma)?);
         }
         if caixas.is_none() {
             let q = quebrou.clone();
@@ -144,25 +153,32 @@ impl Trabalho {
     }
 }
 
-pub struct Voz(OfflineTts);
+pub struct Voz(OfflineTts, Idioma);
 
 impl Voz {
-    pub fn abrir(pasta: &Path) -> Result<Self> {
-        let onde = pasta.join(FABER);
+    pub fn abrir(pasta: &Path, idioma: Idioma) -> Result<Self> {
+        let onde = pasta.join(idioma.arquivo());
         let em = |nome: &str| Some(onde.join(nome).display().to_string());
+        let modelo = format!("{}.onnx", idioma.arquivo().trim_start_matches("vits-piper-"));
+        // o chinês vem com um dicionário e as regras de números e datas; os outros, com o pronunciador do espeak
+        let chines = idioma == Idioma::Chines;
+        let regras = ["phone.fst", "date.fst", "number.fst"].map(|r| onde.join(r).display().to_string()).join(",");
         let c = OfflineTtsConfig {
             model: OfflineTtsModelConfig {
-                // a variação que o Piper usa com esta voz
+                // a variação que o Piper usa com estas vozes
                 vits: OfflineTtsVitsModelConfig {
-                    model: em("pt_BR-faber-medium.onnx"), tokens: em("tokens.txt"), data_dir: em("espeak-ng-data"),
+                    model: em(&modelo), tokens: em("tokens.txt"),
+                    data_dir: if chines { None } else { em("espeak-ng-data") },
+                    lexicon: if chines { em("lexicon.txt") } else { None },
                     noise_scale: 0.667, noise_scale_w: 0.8, length_scale: 1.0, ..Default::default()
                 },
                 num_threads: 4,
                 ..Default::default()
             },
+            rule_fsts: chines.then_some(regras),
             ..Default::default()
         };
-        Ok(Self(OfflineTts::create(&c).context("não consegui carregar a voz; baixe de novo em Configurações, aba Voz")?))
+        Ok(Self(OfflineTts::create(&c).context("não consegui carregar a voz; baixe de novo em Configurações, aba Voz")?, idioma))
     }
 
     /// Mono, na taxa pedida.

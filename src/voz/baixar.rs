@@ -7,6 +7,8 @@ use anyhow::{Context, Result, bail};
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 
+use super::idioma::Idioma;
+
 struct Peca {
     nome: &'static str,
     url: &'static str,
@@ -17,9 +19,6 @@ struct Peca {
 }
 
 pub const DETECTOR: &str = "silero_vad.onnx";
-/// A voz brasileira do Piper, com a pronúncia dentro. Gravada em domínio público (CC0).
-pub const FABER: &str = "vits-piper-pt_BR-faber-medium";
-
 /// O tamanho do Whisper: quanto maior, menos erra e mais demora a cada frase.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tamanho {
@@ -88,44 +87,85 @@ const WHISPERS: [Peca; 3] = [
     },
 ];
 
-/// O que serve a qualquer tamanho do Whisper.
-const PECAS: [Peca; 2] = [
-    Peca {
-        nome: "o detector de fala",
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
-        bytes: 643_854,
-        sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
-        destino: DETECTOR,
-    },
-    Peca {
-        nome: "a voz (Piper)",
-        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pt_BR-faber-medium.tar.bz2",
-        bytes: 67_183_065,
-        sha: "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83",
-        destino: FABER,
-    },
-];
+/// O que serve a qualquer escolha.
+const COMUM: Peca = Peca {
+    nome: "o detector de fala",
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+    bytes: 643_854,
+    sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+    destino: DETECTOR,
+};
 
-fn faltam(pasta: &Path, t: Tamanho) -> Vec<&'static Peca> {
-    PECAS.iter().chain([t.peca()]).filter(|p| !pasta.join(p.destino).exists()).collect()
+/// Do pacote do Piper ao que ele deixa na pasta, que tem o mesmo nome.
+macro_rules! voz {
+    ($nome:literal, $bytes:literal, $sha:literal) => {
+        Peca {
+            nome: "a voz (Piper)",
+            url: concat!("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-", $nome, ".tar.bz2"),
+            bytes: $bytes,
+            sha: $sha,
+            destino: concat!("vits-piper-", $nome),
+        }
+    };
 }
 
-/// Quantos bytes ainda é preciso baixar para usar este tamanho.
-pub fn falta(pasta: &Path, t: Tamanho) -> u64 {
-    faltam(pasta, t).iter().map(|p| p.bytes).sum()
+/// Na ordem de `Idioma::TODOS`. Todas de uso livre: há outras melhores no catálogo que proíbem o uso comercial.
+const VOZES: [Peca; 7] = [
+    voz!("pt_BR-faber-medium", 67_183_065, "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83"),
+    voz!("en_US-ljspeech-high", 115_817_679, "00c6408d2409050312193b0d40ae07fde28af7d3d45a56efcc55440db516b935"),
+    voz!("zh_CN-chaowen-medium", 60_443_846, "1b69bdcf10bb6331c7f8a7591940febeb175c6bb86caa3802d96531f8e4ad211"),
+    voz!("es_ES-davefx-medium", 67_184_952, "a3f6beb54a9cb893279f72978a22f807a4d9fc9c7848157b524d5cc7b7f58b22"),
+    voz!("de_DE-thorsten-high", 115_591_546, "dd4ed1b0d42c30a1a4862fc2b243e8044d52b8889c9ff3d1e99e92028888bc4a"),
+    voz!("it_IT-paola-medium", 67_221_173, "7541f75778afa164e44e34baaef63befad7698595df26a95ca944b63ef1a16b4"),
+    voz!("fr_FR-siwis-medium", 67_207_459, "375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b"),
+];
+
+/// O que a voz usa: juntos, porque só valem depois de os dois estarem no computador.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Escolha {
+    pub whisper: Tamanho,
+    pub idioma: Idioma,
+}
+
+impl Idioma {
+    fn peca(self) -> &'static Peca {
+        &VOZES[self as usize]
+    }
+
+    /// A pasta da voz dele.
+    pub fn arquivo(self) -> &'static str {
+        self.peca().destino
+    }
+
+    pub fn bytes(self) -> u64 {
+        self.peca().bytes
+    }
+
+    pub fn baixado(self, pasta: &Path) -> bool {
+        pasta.join(self.arquivo()).exists()
+    }
+}
+
+fn faltam(pasta: &Path, e: Escolha) -> Vec<&'static Peca> {
+    [&COMUM, e.idioma.peca(), e.whisper.peca()].into_iter().filter(|p| !pasta.join(p.destino).exists()).collect()
+}
+
+/// Quantos bytes ainda é preciso baixar para usar esta escolha.
+pub fn falta(pasta: &Path, e: Escolha) -> u64 {
+    faltam(pasta, e).iter().map(|p| p.bytes).sum()
 }
 
 /// Cada peça só ganha o nome certo depois de conferida: existir basta.
-pub fn instalada(pasta: &Path, t: Tamanho) -> bool {
-    faltam(pasta, t).is_empty()
+pub fn instalada(pasta: &Path, e: Escolha) -> bool {
+    faltam(pasta, e).is_empty()
 }
 
 /// `avisar` recebe o nome da peça e quantos bytes já vieram, dos que `falta` dizia.
-pub async fn baixar(pasta: PathBuf, t: Tamanho, avisar: impl Fn(&'static str, u64) + Send) -> Result<()> {
+pub async fn baixar(pasta: PathBuf, e: Escolha, avisar: impl Fn(&'static str, u64) + Send) -> Result<()> {
     std::fs::create_dir_all(&pasta).with_context(|| format!("criando {}", pasta.display()))?;
     let cliente = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(20)).read_timeout(std::time::Duration::from_secs(60)).build()?;
     let mut feito = 0;
-    for p in faltam(&pasta, t) {
+    for p in faltam(&pasta, e) {
         avisar(p.nome, feito);
         let parte = pasta.join(format!("{}.parte", p.destino));
         trazer(&cliente, p.url, p.bytes, p.sha, &parte, |n| avisar(p.nome, feito + n)).await.with_context(|| format!("baixando {}", p.nome))?;
@@ -182,9 +222,9 @@ fn extrair(parte: &Path, pasta: &Path, nome: &str) -> Result<()> {
     Ok(())
 }
 
-/// Apaga o que `baixar` pôs na pasta, com todos os tamanhos do Whisper.
+/// Apaga o que `baixar` pôs na pasta, com todos os tamanhos do Whisper e todos os idiomas.
 pub fn remover(pasta: &Path) -> Result<()> {
-    for p in PECAS.iter().chain(&WHISPERS) {
+    for p in [COMUM].iter().chain(&VOZES).chain(&WHISPERS) {
         let _ = std::fs::remove_file(pasta.join(format!("{}.parte", p.destino)));
         let d = pasta.join(p.destino);
         if d.is_dir() {

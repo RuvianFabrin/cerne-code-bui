@@ -83,6 +83,7 @@ impl Tela {
         if self.conversando() {
             m.display_content.get_or_insert_with(|| m.content.clone());
             m.content.push_str(super::voz::PARA_OUVIR);
+            m.content.push_str(self.voz.em_uso.idioma.pedido());
         }
         match self.banco.acrescentar(&id, &m).and_then(|_| self.banco.esquecer_edicoes(&rejeitadas)).and_then(|()| self.banco.nomear(&id, &nome)) {
             Ok(()) => {

@@ -13,8 +13,9 @@ use sonora::config::{EchoCanceller, HighPassFilter, NoiseSuppression};
 use sonora::{AudioProcessing, Config, StreamConfig};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
-use super::baixar::{DETECTOR, Tamanho};
+use super::baixar::{DETECTOR, Escolha};
 use super::boca::Boca;
+use super::idioma::Idioma;
 use super::som::{self, Som};
 use super::{Aviso, Avisar, CAPTA_TUDO, Captacao, texto};
 
@@ -51,13 +52,13 @@ pub struct Escuta {
 }
 
 impl Escuta {
-    pub fn nova(pasta: PathBuf, whisper: Tamanho, captacao: Arc<Captacao>, boca: Arc<Boca>, avisar: Avisar) -> Self {
+    pub fn nova(pasta: PathBuf, escolha: Escolha, captacao: Arc<Captacao>, boca: Arc<Boca>, avisar: Avisar) -> Self {
         let (fim, pausa) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let (f, p, b) = (fim.clone(), pausa.clone(), boca.clone());
         let (envio, chegada) = channel();
         *boca.fila.eco.lock().unwrap() = Some(envio.clone());
         std::thread::spawn(move || {
-            if let Err(e) = escutar(&pasta, whisper, captacao, &b, &avisar, &f, &p, envio, &chegada)
+            if let Err(e) = escutar(&pasta, escolha, captacao, &b, &avisar, &f, &p, envio, &chegada)
                 && !f.load(SeqCst)
             {
                 avisar(Aviso::SemMicrofone(format!("{e:#}")));
@@ -79,10 +80,10 @@ impl Drop for Escuta {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn escutar(pasta: &Path, whisper: Tamanho, captacao: Arc<Captacao>, boca: &Boca, avisar: &Avisar, fim: &AtomicBool, pausa: &AtomicBool, envio: Sender<Som>, chegada: &Receiver<Som>) -> Result<()> {
+fn escutar(pasta: &Path, escolha: Escolha, captacao: Arc<Captacao>, boca: &Boca, avisar: &Avisar, fim: &AtomicBool, pausa: &AtomicBool, envio: Sender<Som>, chegada: &Receiver<Som>) -> Result<()> {
     let (trabalhos, fila) = channel();
-    let (p, e) = (pasta.join(whisper.arquivo()), envio.clone());
-    std::thread::spawn(move || transcrever(&p, &fila, &e));
+    let (p, e) = (pasta.join(escolha.whisper.arquivo()), envio.clone());
+    std::thread::spawn(move || transcrever(&p, escolha.idioma, &fila, &e));
     let (mut _mic, taxa) = som::microfone(envio.clone())?;
     let mut o = Ouvido::novo(pasta, taxa, captacao)?;
     let mut tentativas = 0;
@@ -328,8 +329,8 @@ impl Ouvido {
     }
 }
 
-fn transcrever(modelo: &Path, fila: &Receiver<(u32, Vec<f32>)>, envio: &Sender<Som>) {
-    let mut w = match Whisper::abrir(modelo) {
+fn transcrever(modelo: &Path, idioma: Idioma, fila: &Receiver<(u32, Vec<f32>)>, envio: &Sender<Som>) {
+    let mut w = match Whisper::abrir(modelo, idioma) {
         Ok(w) => w,
         Err(e) => return drop(envio.send(Som::Texto(0, Err(e)))),
     };
@@ -341,18 +342,17 @@ fn transcrever(modelo: &Path, fila: &Receiver<(u32, Vec<f32>)>, envio: &Sender<S
     }
 }
 
-pub struct Whisper(whisper_rs::WhisperState);
+pub struct Whisper(whisper_rs::WhisperState, Idioma);
 
 impl Whisper {
-    pub fn abrir(modelo: &Path) -> Result<Self> {
-        #[cfg(target_arch = "x86_64")]
+    pub fn abrir(modelo: &Path, idioma: Idioma) -> Result<Self> {
         #[cfg(target_arch = "x86_64")]
         if !(is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") && is_x86_feature_detected!("f16c")) {
             bail!("a transcrição precisa de um processador com AVX2 (de 2013 em diante)");
         }
         whisper_rs::install_logging_hooks(); // sem isto ele escreve tudo no terminal
         let c = WhisperContext::new_with_params(modelo, WhisperContextParameters::default()).context("não consegui carregar o Whisper; baixe de novo em Configurações, aba Voz")?;
-        Ok(Self(c.create_state()?))
+        Ok(Self(c.create_state()?, idioma))
     }
 
     pub fn transcrever(&mut self, mut x: Vec<f32>) -> Result<String> {
@@ -361,7 +361,10 @@ impl Whisper {
         x.resize(x.len().max(TAXA * 11 / 10), 0.0);
         let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         p.set_audio_ctx(janela.clamp(256, 1500));
-        p.set_language(Some("pt"));
+        p.set_language(Some(self.1.chave()));
+        if let Some(t) = self.1.antes() {
+            p.set_initial_prompt(t);
+        }
         p.set_no_context(true);
         p.set_suppress_nst(true);
         p.set_n_threads(std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8)) as i32);

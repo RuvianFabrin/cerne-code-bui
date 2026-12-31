@@ -34,7 +34,8 @@ local SQLite database.
 - **Any model**: llama.cpp, Ollama, LM Studio, OpenRouter, or any server that speaks the OpenAI API.
 - **You are in control**: in *Manual* mode every tool asks first. In *YOLO* mode the agent works on its own, and you can still
   accept or reject each edit afterwards.
-- **Voice, fully local**: talk to any model. Whisper transcribes and Piper speaks Brazilian Portuguese, both on your CPU.
+- **Voice, fully local**: talk to any model. Whisper transcribes and Piper speaks, both on your CPU. Seven
+  languages: Brazilian Portuguese, English, Chinese, Spanish, German, Italian and French.
 - **Long conversations**: automatic compaction or a fixed context window, while the whole chat stays on screen.
 - **Extensible**: MCP servers, agents, skills, personas, and small programs the model writes and reuses.
 - **Task queue**: hand it a JSON list and it works through the items one by one.
@@ -117,8 +118,8 @@ SQLite no seu computador.
 - **Qualquer modelo**: llama.cpp, Ollama, LM Studio, OpenRouter ou qualquer servidor no formato da API da OpenAI.
 - **Você no controle**: no modo *Manual*, cada ferramenta pede permissão. No *YOLO*, o agente trabalha sozinho, e você ainda
   aceita ou rejeita cada edição depois.
-- **Voz 100% local**: converse com qualquer modelo. O Whisper transcreve e o Piper responde em português do Brasil, os dois no
-  processador.
+- **Voz 100% local**: converse com qualquer modelo. O Whisper transcreve e o Piper responde, os dois no processador. Sete idiomas:
+  português do Brasil, inglês, chinês, espanhol, alemão, italiano e francês.
 - **Conversas longas**: compactação automática ou contexto fixo, com o chat inteiro sempre na tela.
 - **Extensível**: servidores MCP, agentes, skills, personas e pequenos programas que o modelo escreve e reusa.
 - **Fila de tarefas**: entregue uma lista em JSON e ele faz um item por vez.

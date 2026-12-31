@@ -6,7 +6,8 @@ use super::paineis::{coluna, nota, opcao, principal, titulo};
 use super::*;
 use crate::agente::Evento;
 use crate::voz::texto::{Cortador, frases};
-use crate::voz::baixar::Tamanho;
+use crate::voz::baixar::{Escolha, Tamanho};
+use crate::voz::idioma::{Frase, Idioma};
 use crate::voz::{Aviso, CAPTA_TUDO, Motor, baixar};
 use super::agente::Pedido;
 
@@ -75,8 +76,8 @@ pub(super) struct Voz {
     pub(super) selecao: String,
     /// Onde está o alto-falante do texto selecionado.
     pub(super) lugar: Option<(f32, f32)>,
-    /// O download em andamento: o que está vindo e quantos bytes já vieram.
-    pub(super) tamanho: Tamanho,
+    /// O tamanho do Whisper e o idioma que estão valendo.
+    pub(super) em_uso: Escolha,
     /// Vozes abaixo deste volume (dB) são ignoradas.
     pub(super) minimo: i32,
     /// O silêncio que encerra a frase em cada um dos `MODOS`, em milésimos de segundo.
@@ -86,9 +87,10 @@ pub(super) struct Voz {
     nivel: Option<(f32, bool)>,
     pub(super) testado: String,
     /// O marcado na aba, que só passa a valer depois de baixado.
-    pub(super) escolhido: Tamanho,
+    pub(super) escolhido: Escolha,
     /// Quantos bytes o download tem ao todo.
     a_baixar: u64,
+    /// O download em andamento: o que está vindo e quantos bytes já vieram.
     pub(super) baixando: Option<(tokio::task::AbortHandle, &'static str, u64)>,
     pub(super) situacao: String,
 }
@@ -103,17 +105,21 @@ fn mega(b: u64) -> u64 {
 
 impl Voz {
     pub(super) fn nova(amb: &Ambiente, banco: &Banco) -> Self {
-        let tamanho = banco.preferencia("voz_whisper").ok().flatten().and_then(|t| Tamanho::ler(&t)).unwrap_or_default();
+        let guardado = |chave: &str| banco.preferencia(chave).ok().flatten();
+        let em_uso = Escolha {
+            whisper: guardado("voz_whisper").and_then(|t| Tamanho::ler(&t)).unwrap_or_default(),
+            idioma: guardado("voz_idioma").and_then(|t| Idioma::ler(&t)).unwrap_or_default(),
+        };
         let minimo = banco.preferencia("voz_minimo").ok().flatten().and_then(|t| t.parse().ok()).filter(|m| CORTES.contains(m)).unwrap_or(CAPTA_TUDO);
         let esperas = MODOS.map(|(m, ..)| banco.preferencia(m.preferencia_da_espera()).ok().flatten().and_then(|t| t.parse().ok()).filter(|e| ESPERAS.contains(e)).unwrap_or(m.espera_padrao()));
-        Self { instalada: baixar::instalada(&pasta(amb), tamanho), tamanho, escolhido: tamanho, minimo, esperas, ..Default::default() }
+        Self { instalada: baixar::instalada(&pasta(amb), em_uso), em_uso, escolhido: em_uso, minimo, esperas, ..Default::default() }
     }
 }
 
 impl Tela {
     fn motor(&mut self, cx: &mut Context<Self>) -> &mut Motor {
         let (tela, envio, pasta) = (cx.entity(), cx.ui_sender(), pasta(&self.amb));
-        let minimo = self.voz.minimo;
+        let (minimo, idioma) = (self.voz.minimo, self.voz.em_uso.idioma);
         let motor = self.voz.motor.get_or_insert_with(|| {
             Motor::novo(pasta, Arc::new(move |a| {
                 let tela = tela.clone();
@@ -121,6 +127,7 @@ impl Tela {
             }))
         });
         motor.captar(minimo);
+        motor.falar_em(idioma);
         motor
     }
 
@@ -147,12 +154,12 @@ impl Tela {
         }
         (self.voz.modo, self.voz.pronta, self.voz.usuario_fala, self.voz.entendendo) = (Some(modo), false, false, false);
         (self.voz.testando, self.voz.nivel) = (false, None);
-        let tamanho = self.voz.tamanho;
+        let escolha = self.voz.em_uso;
         let espera = self.voz.esperas[modo as usize];
         let motor = self.motor(cx);
         motor.medir(false);
         motor.esperar(espera);
-        motor.escutar(tamanho);
+        motor.escutar(escolha);
         self.pausar_se_executa();
         cx.notify();
     }
@@ -201,7 +208,7 @@ impl Tela {
         self.parar_de_ler();
         self.voz.resposta.clear();
         if self.conversando() {
-            self.voz.lendo = Some((id.into(), Cortador::default(), String::new()));
+            self.voz.lendo = Some((id.into(), Cortador::novo(self.voz.em_uso.idioma), String::new()));
         }
         self.pausar_se_executa();
         self.conversando()
@@ -214,6 +221,7 @@ impl Tela {
         if let Evento::Parcial(t) = e {
             self.voz.resposta.clone_from(t);
         }
+        let idioma = self.voz.em_uso.idioma;
         let (Some((sessao, cortador, texto)), Some(motor)) = (&mut self.voz.lendo, &mut self.voz.motor) else { return };
         if sessao != id {
             return;
@@ -224,17 +232,17 @@ impl Tela {
                 cortador.avancar(texto, false)
             }
             // a próxima mensagem do turno começa outro texto
-            Evento::Gravou => std::mem::take(cortador).avancar(&std::mem::take(texto), true),
+            Evento::Gravou => std::mem::replace(cortador, Cortador::novo(idioma)).avancar(&std::mem::take(texto), true),
             Evento::Pergunta { texto, opcoes, .. } => {
-                let mut f = frases(texto);
+                let mut f = frases(texto, idioma);
                 if !opcoes.is_empty() {
-                    f.push(format!("As opções são: {}.", opcoes.join("; ")));
+                    f.push(idioma.dizer(Frase::Opcoes(opcoes)));
                 }
                 f
             }
-            Evento::Permissao { edicao: Some(_), .. } => vec!["Quero gravar uma edição. Veja na tela se posso.".into()],
-            Evento::Permissao { .. } => vec!["Preciso da sua permissão. Veja na tela.".into()],
-            Evento::Fim(Some(_)) => vec!["Não consegui terminar. O erro está na tela.".into()],
+            Evento::Permissao { edicao: Some(_), .. } => vec![idioma.dizer(Frase::Edicao)],
+            Evento::Permissao { .. } => vec![idioma.dizer(Frase::Permissao)],
+            Evento::Fim(Some(_)) => vec![idioma.dizer(Frase::Erro)],
             _ => return,
         };
         for f in ditas {
@@ -323,8 +331,9 @@ impl Tela {
 
     fn ler(&mut self, texto: &str, cx: &mut Context<Self>) {
         self.parar_de_ler();
+        let idioma = self.voz.em_uso.idioma;
         let motor = self.motor(cx);
-        for f in frases(texto) {
+        for f in frases(texto, idioma) {
             motor.dizer(f);
         }
         cx.notify();
@@ -443,24 +452,25 @@ impl Tela {
 
     // ---- a aba ----
 
-    /// Marca um tamanho do Whisper. O que já está no computador passa a valer na hora.
-    fn escolher_whisper(&mut self, t: Tamanho, cx: &mut Context<Self>) {
+    /// Marca um tamanho do Whisper ou um idioma. Se tudo já está no computador, passa a valer na hora.
+    fn escolher_a_voz(&mut self, e: Escolha, cx: &mut Context<Self>) {
         cx.notify();
         if self.voz.baixando.is_some() {
             return;
         }
-        self.voz.escolhido = t;
+        self.voz.escolhido = e;
         self.voz.situacao.clear();
-        if self.voz.instalada && t != self.voz.tamanho && baixar::instalada(&pasta(&self.amb), t) {
-            self.usar_whisper(t, cx);
+        if e != self.voz.em_uso && baixar::instalada(&pasta(&self.amb), e) {
+            self.usar_a_voz(e, cx);
         }
     }
 
-    pub(super) fn usar_whisper(&mut self, t: Tamanho, cx: &mut Context<Self>) {
+    pub(super) fn usar_a_voz(&mut self, e: Escolha, cx: &mut Context<Self>) {
         cx.notify();
-        (self.voz.tamanho, self.voz.instalada) = (t, true);
-        if let Err(e) = self.banco.guardar_preferencia("voz_whisper", t.chave()) {
-            self.aviso = format!("Não consegui guardar o tamanho do Whisper: {e:#}");
+        self.parar_de_ler(); // o que falta dizer é no idioma de antes
+        (self.voz.em_uso, self.voz.instalada) = (e, true);
+        if let Err(e) = self.banco.guardar_preferencia("voz_whisper", e.whisper.chave()).and_then(|_| self.banco.guardar_preferencia("voz_idioma", e.idioma.chave())) {
+            self.aviso = format!("Não consegui guardar a escolha da voz: {e:#}");
         }
         // o microfone ligado passa a usar o novo
         if let Some(modo) = self.voz.modo.take() {
@@ -475,12 +485,12 @@ impl Tela {
         self.desligar_voz(cx);
         self.voz.testado.clear();
         (self.voz.testando, self.voz.pronta, self.voz.usuario_fala) = (true, false, false);
-        let tamanho = self.voz.tamanho;
+        let escolha = self.voz.em_uso;
         let espera = self.voz.esperas[Modo::Conversa as usize];
         let motor = self.motor(cx);
         motor.medir(true);
         motor.esperar(espera);
-        motor.escutar(tamanho);
+        motor.escutar(escolha);
     }
 
     /// Aumenta ou diminui a espera de um modo. Vale na hora, com o microfone aberto.
@@ -518,8 +528,8 @@ impl Tela {
         }
         self.voz.situacao.clear();
         let (tela, envio) = (cx.entity(), cx.ui_sender());
-        let (t2, e2, onde, tamanho) = (tela.clone(), envio.clone(), pasta(&self.amb), self.voz.escolhido);
-        self.voz.a_baixar = baixar::falta(&onde, tamanho);
+        let (t2, e2, onde, escolha) = (tela.clone(), envio.clone(), pasta(&self.amb), self.voz.escolhido);
+        self.voz.a_baixar = baixar::falta(&onde, escolha);
         let tarefa = self.fios.spawn(async move {
             let andou = move |nome, n| {
                 let tela = t2.clone();
@@ -530,12 +540,12 @@ impl Tela {
                     cx.notify();
                 }));
             };
-            let r = baixar::baixar(onde, tamanho, andou).await;
+            let r = baixar::baixar(onde, escolha, andou).await;
             envio.send(move |cx| tela.update(cx, |t, cx| {
                 t.voz.baixando = None;
                 t.voz.situacao = match r {
                     Ok(()) => {
-                        t.usar_whisper(tamanho, cx);
+                        t.usar_a_voz(escolha, cx);
                         "✓ Pronto: use o microfone ao lado da caixa de texto.".into()
                     }
                     Err(e) => format!("Não consegui baixar: {e:#}"),
@@ -563,7 +573,7 @@ impl Tela {
             Ok(()) => "A voz foi removida deste computador.".into(),
             Err(e) => format!("Não consegui remover tudo: {e:#}"),
         };
-        self.voz.instalada = baixar::instalada(&pasta(&self.amb), self.voz.tamanho);
+        self.voz.instalada = baixar::instalada(&pasta(&self.amb), self.voz.em_uso);
         cx.notify();
     }
 
@@ -571,21 +581,21 @@ impl Tela {
         let v = &self.voz;
         let mut corpo = coluna().child(titulo("Voz"))
             .child(nota("Converse falando com qualquer modelo que você já usa no Cerne. O Whisper escreve o que você diz e o Piper lê as respostas, os dois no processador deste computador: o áudio não vai para a internet e a placa de vídeo fica livre para o modelo."));
-        corpo = corpo.child(self.escolha_do_whisper(cx));
+        corpo = corpo.child(self.escolha_do_idioma(cx)).child(self.escolha_do_whisper(cx));
         if let Some((_, nome, n)) = &v.baixando {
             let parte = *n as f32 / v.a_baixar.max(1) as f32;
             corpo = corpo
                 .child(div().id("voz-progresso").child(format!("Baixando {nome}: {} de {} MB", mega(*n), mega(v.a_baixar))))
                 .child(div().w_full().h(px(8.0)).style("background-color: var(--ativo); border-radius: 4px; overflow: hidden").child(div().h_full().style(format!("width: {:.1}%; background-color: var(--acento)", parte * 100.0))))
                 .child(botao().id("voz-cancelar").child("Cancelar").on_click(cx.listener(|t, _, _, cx| t.cancelar_download(cx))));
-        } else if v.instalada && v.escolhido != v.tamanho {
+        } else if v.instalada && v.escolhido != v.em_uso {
             corpo = corpo
-                .child(principal().id("voz-baixar").child(format!("Baixar e usar este ({} MB)", mega(baixar::falta(&pasta(&self.amb), v.escolhido)))).on_click(cx.listener(|t, _, _, cx| t.baixar_voz(cx))))
-                .child(nota("Até terminar, a voz continua com o tamanho de agora."));
+                .child(principal().id("voz-baixar").child(format!("Baixar e usar ({} MB)", mega(baixar::falta(&pasta(&self.amb), v.escolhido)))).on_click(cx.listener(|t, _, _, cx| t.baixar_voz(cx))))
+                .child(nota("Até terminar, a voz continua como está."));
         } else if v.instalada {
             corpo = corpo
                 .child(div().flex().gap_3()
-                    .child(principal().id("voz-testar").child("Ouvir um teste").on_click(cx.listener(|t, _, _, cx| t.ler("Olá! A voz está funcionando. Agora é só clicar no microfone e falar.", cx))))
+                    .child(principal().id("voz-testar").child("Ouvir um teste").on_click(cx.listener(|t, _, _, cx| t.ler(&t.voz.em_uso.idioma.dizer(Frase::Teste), cx))))
                     .child(botao().id("voz-remover").child("Remover do computador").on_click(cx.listener(|t, _, _, cx| t.remover_voz(cx)))))
                 .child(self.ajuste_do_microfone(cx))
                 .child(self.ajuste_da_espera(cx))
@@ -598,9 +608,31 @@ impl Tela {
         } else {
             corpo = corpo
                 .child(principal().id("voz-baixar").child(format!("Baixar a voz ({} MB)", mega(baixar::falta(&pasta(&self.amb), v.escolhido)))).on_click(cx.listener(|t, _, _, cx| t.baixar_voz(cx))))
-                .child(nota("Baixa uma vez só o Whisper (transcrição), o Piper com a voz brasileira Faber e o detector de fala, e deixa tudo configurado. Não precisa instalar mais nada."));
+                .child(nota("Baixa uma vez só o Whisper (transcrição), a voz do Piper no idioma escolhido e o detector de fala, e deixa tudo configurado. Não precisa instalar mais nada."));
         }
         corpo.children((!v.situacao.is_empty()).then(|| div().id("voz-situacao").style("overflow-wrap: anywhere").child(v.situacao.clone())))
+    }
+
+    fn escolha_do_idioma(&self, cx: &mut Context<Self>) -> Div {
+        let v = &self.voz;
+        let marcado = v.escolhido.idioma;
+        let mut opcoes = div().flex().flex_wrap().gap_2();
+        for i in Idioma::TODOS {
+            opcoes = opcoes.child(botao().id(format!("idioma-{}", i.chave()))
+                .style(if i == marcado { "background-color: var(--ativo); border-color: var(--acento)" } else { "background-color: transparent" })
+                .child(i.nome()).on_click(cx.listener(move |t, _, _, cx| t.escolher_a_voz(Escolha { idioma: i, ..t.voz.escolhido }, cx))));
+        }
+        let estado = match (marcado == v.em_uso.idioma && v.instalada, marcado.baixado(&pasta(&self.amb))) {
+            (true, _) => "em uso".into(),
+            (_, true) => "já baixada".into(),
+            _ => format!("{} MB", mega(marcado.bytes())),
+        };
+        div().flex().flex_col().gap_2()
+            .child(titulo("Idioma da conversa"))
+            .child(nota("O idioma em que você fala e em que ele responde por voz. As telas do Cerne continuam em português."))
+            .child(opcoes)
+            .child(div().id("idioma-voz").child(nota(&format!("Voz: {} · {estado}", marcado.voz()))))
+            .children((marcado == Idioma::Chines).then(|| nota("Esta voz só fala chinês: nomes de arquivos e palavras em letras latinas ficam só na tela.")))
     }
 
     fn escolha_do_whisper(&self, cx: &mut Context<Self>) -> Div {
@@ -608,12 +640,12 @@ impl Tela {
         let onde = pasta(&self.amb);
         let mut opcoes = div().flex().flex_col().gap_2();
         for (t, id, nome, ajuda) in WHISPERS {
-            let estado = match (t == v.tamanho && v.instalada, t.baixado(&onde)) {
+            let estado = match (t == v.em_uso.whisper && v.instalada, t.baixado(&onde)) {
                 (true, _) => "em uso".into(),
                 (_, true) => "já baixado".into(),
                 _ => format!("{} MB", mega(t.bytes())),
             };
-            opcoes = opcoes.child(opcao(id, t == v.escolhido, &format!("{nome} · {estado}"), ajuda).on_click(cx.listener(move |x, _, _, cx| x.escolher_whisper(t, cx))));
+            opcoes = opcoes.child(opcao(id, t == v.escolhido.whisper, &format!("{nome} · {estado}"), ajuda).on_click(cx.listener(move |x, _, _, cx| x.escolher_a_voz(Escolha { whisper: t, ..x.voz.escolhido }, cx))));
         }
         div().flex().flex_col().gap_2()
             .child(titulo("Tamanho do Whisper"))

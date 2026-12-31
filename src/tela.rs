@@ -2214,7 +2214,7 @@ mod testes {
             std::fs::remove_file(&programa).unwrap();
             cx.draw(win.id);
 
-            use crate::voz::baixar::Tamanho;
+            use crate::voz::{baixar::{Escolha, Tamanho}, idioma::Idioma};
             // a voz: sem os arquivos, o microfone leva a baixá-los
             let (url, pedidos) = servidor(vec![
                 vec![json!({"content": "Curitiba. "}), json!({"content": "Fica no **Sul**."})],
@@ -2282,13 +2282,24 @@ mod testes {
             foto("voz-espera", cx.draw(win.id));
             // outro tamanho do Whisper só vale depois de baixado, e a escolha fica guardada
             clicar(cx, "whisper-alto");
-            assert!(tela.read(cx).voz.tamanho == Tamanho::Medio && cx.element_bounds(win.id, "voz-baixar").is_some());
+            assert!(tela.read(cx).voz.em_uso.whisper == Tamanho::Medio && cx.element_bounds(win.id, "voz-baixar").is_some());
             foto("voz-outro-whisper", cx.draw(win.id));
-            tela.update(cx, |t, cx| t.usar_whisper(Tamanho::Alto, cx));
+            tela.update(cx, |t, cx| t.usar_a_voz(Escolha { whisper: Tamanho::Alto, ..Default::default() }, cx));
             cx.draw(win.id);
             assert!(cx.element_bounds(win.id, "voz-baixar").is_none() && conferir.preferencia("voz_whisper").unwrap().as_deref() == Some("alto"));
             clicar(cx, "whisper-medio");
             clicar(cx, "whisper-alto");
+            // o idioma, igual; e o teste já fala nele
+            clicar(cx, "idioma-zh");
+            assert!(tela.read(cx).voz.em_uso.idioma == Idioma::Portugues && cx.element_bounds(win.id, "voz-baixar").is_some());
+            foto("voz-idioma", cx.draw(win.id));
+            tela.update(cx, |t, cx| t.usar_a_voz(Escolha { idioma: Idioma::Chines, whisper: Tamanho::Alto }, cx));
+            cx.draw(win.id);
+            assert_eq!(conferir.preferencia("voz_idioma").unwrap().as_deref(), Some("zh"));
+            clicar(cx, "voz-testar");
+            assert_eq!(tela.update(cx, |t, _| std::mem::take(t.voz.motor.as_mut().unwrap().ditas.as_mut().unwrap()))[0], "你好！");
+            tela.update(cx, |t, cx| t.usar_a_voz(Escolha { whisper: Tamanho::Alto, ..Default::default() }, cx));
+            cx.draw(win.id);
             clicar(cx, "fechar-ajustes");
             use crate::voz::Aviso;
             let ditas = |cx: &mut App| tela.update(cx, |t, _| std::mem::take(t.voz.motor.as_mut().unwrap().ditas.as_mut().unwrap()));

@@ -3,6 +3,7 @@
 
 pub mod baixar;
 mod boca;
+pub mod idioma;
 mod ouvido;
 mod som;
 pub mod texto;
@@ -85,14 +86,19 @@ impl Motor {
         self.captacao.silencio.store(silencio, Relaxed);
     }
 
-    pub fn escutar(&mut self, whisper: baixar::Tamanho) {
+    /// O idioma do que vier a ser dito.
+    pub fn falar_em(&self, idioma: idioma::Idioma) {
+        self.boca.falar_em(idioma);
+    }
+
+    pub fn escutar(&mut self, escolha: baixar::Escolha) {
         #[cfg(test)]
         if self.ditas.is_some() {
             return;
         }
         self.escuta = None; // solta o microfone antes de abrir de novo
         self.boca.aquecer();
-        self.escuta = Some(ouvido::Escuta::nova(self.pasta.clone(), whisper, self.captacao.clone(), self.boca.clone(), self.avisar.clone()));
+        self.escuta = Some(ouvido::Escuta::nova(self.pasta.clone(), escolha, self.captacao.clone(), self.boca.clone(), self.avisar.clone()));
     }
 
     pub fn parar(&mut self) {

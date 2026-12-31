@@ -219,7 +219,7 @@ vale ao reabrir o app (Wayland).
 ## Voz
 
 O microfone, ao lado da caixa de texto, liga a voz com qualquer modelo que o Cerne já usa. Na primeira vez ele abre
-**Configurações › Voz**, com o botão que baixa tudo (258 MB no tamanho médio: Whisper, Piper com a voz Faber e o detector de fala). Não é
+**Configurações › Voz**, com o botão que baixa tudo (258 MB no tamanho médio: Whisper, a voz do Piper e o detector de fala). Não é
 preciso instalar mais nada, e o áudio não sai do computador. A faixa acima da caixa de texto mostra o que está acontecendo e
 tem os dois modos:
 
@@ -249,6 +249,22 @@ responder. Medido num Ryzen 5 5600GT, com 6 frases sintéticas (72 palavras):
 | Baixo | `base` | 60 MB | 0,1 s | 12 |
 | Médio (padrão) | `small` | 191 MB | 0,4 s | 8 |
 | Alto | `medium` | 540 MB | 1,3 s | 6 |
+
+O **idioma da conversa**, também nessa aba, muda junto o que o Whisper espera ouvir, a voz do Piper, o que o app fala por conta
+própria e o idioma da resposta por voz. As telas continuam em português. Só a voz escolhida é baixada; o Whisper serve a todos:
+
+| Idioma | Voz | Download | Licença da gravação |
+|---|---|---|---|
+| Português (Brasil) | Faber | 68 MB | CC0 |
+| Inglês (EUA) | LJSpeech, `high` | 116 MB | domínio público |
+| Chinês | Chaowen | 61 MB | CC0 |
+| Espanhol (Espanha) | DaveFX | 68 MB | CC0 |
+| Alemão | Thorsten, `high` | 116 MB | CC0 |
+| Italiano | Paola | 68 MB | CC0 |
+| Francês | SIWIS, da Universidade de Edimburgo | 68 MB | CC BY 4.0 |
+
+As vozes `high` levam uns 0,2 s para cada segundo de fala, e as outras, 0,04 s (no mesmo Ryzen). A chinesa não fala palavras em
+letras latinas, como nomes de arquivos: elas ficam só na tela.
 
 A voz usa só o processador, que precisa ter AVX2. São usados o microfone e a saída de som padrão do sistema.
 
@@ -372,7 +388,7 @@ abrir e solta ao fechar, menos um texto que você escreveu e ainda não salvou (
 - `src/agente/revisao.rs`: desfaz uma edição rejeitada; `src/tela/revisao.rs`, a lista com os diffs.
 - `src/provedor/busca.rs`: os buscadores e a leitura de páginas; `src/tela/busca.rs`, a aba Pesquisa.
 - `src/voz/`: `ouvido.rs` tira o eco, acha a fala e transcreve; `boca.rs` sintetiza e toca; `texto.rs` tira do Markdown o que se
-  fala, frase por frase; `baixar.rs`, o download conferido. `src/tela/voz.rs`: o botão, a faixa, o alto-falante e a aba.
+  fala, frase por frase; `baixar.rs`, o download conferido; `idioma.rs`, os idiomas. `src/tela/voz.rs`: o botão, a faixa, o alto-falante e a aba.
   As opções de compilação que elas exigem, com o porquê, estão em `.cargo/config.toml`.
 - `src/atualizar.rs`: procura, baixa e instala versões novas; a tela dela é `src/tela/atualizacao.rs`.
 - `src/provedor/`: conversa com os servidores de modelos e conexões.

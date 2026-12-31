@@ -1,22 +1,31 @@
 //! Do Markdown da resposta ao que se fala: frase por frase, enquanto o modelo ainda escreve.
 
+use super::idioma::{Frase, Idioma};
+
 /// Uma vírgula já serve de corte quando a frase passa disso (caracteres) e o pedaço não fica curto demais.
 const COMPRIDA: usize = 45;
 const MENOR_PEDACO: usize = 25;
+/// O mesmo em chinês, em que cada caractere é quase uma palavra.
+const COMPRIDA_LARGA: usize = 20;
+const MENOR_PEDACO_LARGO: usize = 8;
 /// Sem pontuação nenhuma, corta num espaço.
 const SEM_PAUSA: usize = 140;
-const CODIGO: &str = "O código está na tela.";
 /// O ponto delas não termina a frase.
 const ABREVIADAS: [&str; 14] = ["dr", "dra", "sr", "sra", "prof", "profa", "ex", "pág", "art", "núm", "av", "vs", "fig", "cap"];
 
 /// Até onde a resposta, que só cresce, já virou fala.
 #[derive(Default, Debug)]
 pub struct Cortador {
+    idioma: Idioma,
     pos: usize,
     no_codigo: bool,
 }
 
 impl Cortador {
+    pub fn novo(idioma: Idioma) -> Self {
+        Self { idioma, ..Default::default() }
+    }
+
     /// As frases novas de `texto`, que é a resposta inteira até aqui. `fim`: não vem mais nada.
     pub fn avancar(&mut self, texto: &str, fim: bool) -> Vec<String> {
         let mut frases = Vec::new();
@@ -34,7 +43,7 @@ impl Cortador {
                 }
                 if nu.starts_with("```") || nu.starts_with("~~~") {
                     if !self.no_codigo {
-                        frases.push(CODIGO.into());
+                        frases.push(self.idioma.dizer(Frase::Codigo));
                     }
                     self.no_codigo = !self.no_codigo;
                     self.pos += passo;
@@ -53,7 +62,7 @@ impl Cortador {
             let mut frase = limpar(&linha[..n], comeco);
             // título e tópico costumam vir sem ponto, e a voz os emendaria no que vem depois
             if n == linha.len() && inteira && frase.ends_with(char::is_alphanumeric) {
-                frase.push('.');
+                frase.push(self.idioma.ponto());
             }
             if frase.chars().any(char::is_alphanumeric) {
                 frases.push(frase);
@@ -65,15 +74,32 @@ impl Cortador {
 }
 
 /// As frases de um texto que já está todo escrito.
-pub fn frases(texto: &str) -> Vec<String> {
-    Cortador::default().avancar(texto, true)
+pub fn frases(texto: &str, idioma: Idioma) -> Vec<String> {
+    Cortador::novo(idioma).avancar(texto, true)
 }
 
 /// Onde termina a primeira parte de `linha` que já pode ser falada.
 fn cortar(linha: &str) -> Option<usize> {
-    let mut virgula = None;
+    let (mut virgula, mut comprida) = (None, COMPRIDA);
     let mut chars = linha.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
+        // a pontuação chinesa não tem espaço depois; as aspas que fecham vão com ela
+        if matches!(c, '。' | '！' | '？' | '；' | '：' | '，' | '、') {
+            let mut n = i + c.len_utf8();
+            while let Some((k, d)) = chars.next_if(|(_, d)| matches!(d, '”' | '’' | '」' | '』' | '）' | '】' | '》')) {
+                n = k + d.len_utf8();
+            }
+            if chars.peek().is_none() || !fechado(&linha[..n]) {
+                continue;
+            }
+            if !matches!(c, '，' | '、') {
+                return Some(n);
+            }
+            if linha[..n].chars().count() >= MENOR_PEDACO_LARGO {
+                (virgula, comprida) = (Some(n), COMPRIDA_LARGA);
+            }
+            continue;
+        }
         // no fim do que chegou ainda pode vir mais: "3." de "3.5"
         if !chars.peek().is_some_and(|(_, d)| d.is_whitespace()) {
             continue;
@@ -88,7 +114,7 @@ fn cortar(linha: &str) -> Option<usize> {
         }
     }
     let tamanho = linha.chars().count();
-    if tamanho > COMPRIDA && virgula.is_some() {
+    if tamanho > comprida && virgula.is_some() {
         return virgula;
     }
     if tamanho > SEM_PAUSA { linha.rfind(' ').filter(|&n| n > 0 && fechado(&linha[..n])) } else { None }
@@ -179,6 +205,8 @@ pub fn transcrito(t: &str) -> String {
             (Some(_), _) => {}
             (None, '[') => dentro = Some(']'),
             (None, '(') => dentro = Some(')'),
+            (None, '（') => dentro = Some('）'),
+            (None, '【') => dentro = Some('】'),
             (None, '*') => dentro = Some('*'),
             (None, '♪') => {}
             _ => s.push(c),
@@ -186,6 +214,14 @@ pub fn transcrito(t: &str) -> String {
     }
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     let m = s.to_lowercase();
-    let inventado = ["amara.org", "legendas pela", "legendado por", "legenda adriana", "transcrição e legendas", "inscreva-se no canal"].iter().any(|i| m.contains(i));
+    let inventado = [
+        "amara.org", "legendas pela", "legendado por", "legenda adriana", "transcrição e legendas", "inscreva-se no canal",
+        "thanks for watching", "thank you for watching", "subtitles by",
+        "字幕由", "字幕志愿者", "字幕志願者", "谢谢观看", "謝謝觀看", "请不吝点赞", "請不吝點贊", "以下是普通话的句子",
+        "subtítulos realizados", "subtítulos por la", "gracias por ver el video",
+        "untertitel im auftrag", "untertitelung des zdf", "untertitel von",
+        "sottotitoli creati", "sottotitoli e revisione",
+        "sous-titres réalisés", "sous-titrage st", "sous-titrage société",
+    ].iter().any(|i| m.contains(i));
     if inventado || !s.chars().any(char::is_alphanumeric) { String::new() } else { s }
 }
